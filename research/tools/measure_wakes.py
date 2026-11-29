@@ -89,6 +89,9 @@ def measure(folder):
             pending = []
         for call in d.get("tool_calls") or []:
             if call["name"] != "call_mcp_tool":
+                # Every call, MCP or not, gets its own output step, in order;
+                # keep its place so the next answer pairs with the right call.
+                pending.append(None)
                 continue
             server = call["args"].get("ServerName", "").strip('"')
             tool = call["args"].get("ToolName", "").strip('"')
