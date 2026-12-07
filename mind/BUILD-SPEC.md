@@ -1,6 +1,10 @@
-# Mind server — build spec v0.1
+# Mind server — build spec v0.3
 
-*Draft for review. Written by POE, for Audrie, 2026-09-28. Reviewed by
+*v0.3, 7 Dec 2026 (POE, for Audrie), after a review of v0.2 by Codex (Sol,
+medium): observation defaults and exact id rules (§3.2), the install contract
+(§1.1), the capture contract for tool results (§9.1), and the card import
+procedure (§11). v0.2, the same day: where the code lives, the three routes to
+tool results, migration. What changed is in §12. v0.1: draft for review. Written by POE, for Audrie, 2026-09-28. Reviewed by
 Waypost before any code is written. Pairs with `research/RESEARCH-SPEC.md`:
 that document says what the experiment measures, and this one makes sure the
 server records it.*
@@ -38,6 +42,10 @@ building. You don't need the conversation that produced it.
    `ledgers/`). Install the hooks first (`hooks/README.md`).
 5. **Stop and report** when something in this brief can't be built as written.
    Don't route around it.
+6. **No subprocess inherits the server's stdin.** Every `subprocess` call passes
+   `stdin=subprocess.DEVNULL` (or `input=`). In stage D1 a git call inside
+   the harness inherited the MCP stdin pipe and every recall waited out the
+   host's 3-minute deadline (Sputnik `594e62a`). A test checks every call.
 
 ---
 
@@ -315,7 +323,7 @@ it, and it lands, or it's refused with a reason.
 
 | Choice | Decision | Why |
 |---|---|---|
-| Language | Python 3.11+ | Same as the template, so one toolchain |
+| Language | Python 3.12+ (the lowest version the tests ran on; v0.1 said 3.11) | Same as the template, so one toolchain |
 | Library | the official MCP Python SDK (`mcp`, FastMCP), as the template uses | Proven here already |
 | Transport | streamable HTTP, **loopback only**; refuse to bind anything else | The server must outlive a session and serve any model; stdio dies with its session |
 | Storage | one append-only JSONL file per ledger in `ledgers/<agent>/` | Greppable, diffable, hashable. No database in v0 |
@@ -325,6 +333,46 @@ it, and it lands, or it's refused with a reason.
 **Where it runs:** on the operator's PC, beside the agent. (v0.1 said it
 would move to a cloud VM. The cloud deployment was dropped on 2026-10-07.)
 Nothing in the design depends on which machine it is.
+
+### 1.1 Where the code lives (v0.2)
+
+**One home: the public template repository** (`QCB-Labs/agent-harness-template`),
+as an installable package `mind_server/` with its own `pyproject.toml`. It is
+neutral from the first commit: no agent's name, memory or ledgers. Tests run
+on fixture ledgers only.
+
+**An agent installs it; it never keeps a copy.** Sputnik's repository holds:
+- a pinned install (`pip install` from the template's git URL at an exact
+  commit, `#subdirectory=mind_server`);
+- his own adapter (T9), because it fits his harness;
+- his `mind/config.json`, and his ledgers, which are gitignored.
+
+A fix goes into the template; the agent moves its pin forward on purpose. Two
+copies drifting apart is how Harfoot forked, so there is no second home. ("No
+copy" means no vendored source in the agent's repository; the installed
+package files in its environment are fine.)
+
+**The install contract.**
+- Package name `mind-server`; `requires-python` is the lowest version the
+  tests ran on; dependencies declared with ranges (`mcp>=1.29,<2`).
+- The agent's pin is one line, the full 40-character commit:
+  `mind-server @ git+https://github.com/QCB-Labs/agent-harness-template.git@<sha>#subdirectory=mind_server`
+- Started with `mind-server --config <path>`. The config file is required and
+  lives with the agent, never in the package. Every state path in it
+  (`ledgers/`, `install/`, `state/`) is absolute or resolved against the
+  config file's folder, never against the package or the working directory.
+- Each ledger starts with a header record carrying `schema_version`. The
+  server refuses to open a ledger whose version it doesn't know.
+- **Moving a pin:** back up the ledgers; run the new version's tests against a
+  copy of the agent's ledgers; record the old and new commit and schema
+  version in the agent's repository. A format change ships with its own
+  migration tool and a way back; the server never rewrites a ledger itself.
+- Tested from a built wheel in a fresh environment, started from an unrelated
+  folder: an editable install can hide a missing packaged file.
+
+**Built ahead of its stage.** Building it doesn't touch the live agent: until
+an agent's adapter is wired in (a separate reviewed change), nothing he runs
+changes. Stages B–D can count while it is built.
 
 ---
 
@@ -344,13 +392,13 @@ everything they need. Later layers come in later versions, one at a time.
 | Threads with a required default | Harness integration beyond an adapter (a separate ticket) |
 | Seal with a hash-chained manifest | |
 
-**On identity and operator authority (CA §29.2, and an open question to
+**On identity and operator authority (CA §29.2; Q1, answered by
 Waypost).** The template already protects the identity foundation and only
 takes instructions from the operator's channel. v0.1 doesn't rebuild these. It
 serves the foundation read-only (§5), and gives every record from outside an
 `authority.instruction` of `false`. Whether operator authority should also be
-a switchable layer is an open question (§10, Q1). The flag slot is reserved,
-but not built.
+a switchable layer was Q1; answered 2 Oct: always on for a living agent (§10).
+No flag is built for it.
 
 ---
 
@@ -370,7 +418,7 @@ and kept as audit, never used.
 | `derived_from` | model | list of record ids this was built from |
 | `used_in` | server | filled when a later record cites this one. Written as a separate link record, never an edit (§4.4) |
 | `provenance` | model, checked | `{type, source, channel}`. `type` is from CA §8.1 |
-| `authority` | server | `{instruction, factual_evidence}`. `instruction` is `false` for everything v0.1 stores |
+| `authority` | server | `{instruction, factual_evidence}`. `instruction` is `false` for everything v0.1 stores. A caller-supplied `authority` moves to `claimed_authority` |
 | `external_origin` | server | `true` if this record, or anything it derives from, came from outside the agent. Never cleared |
 | `lifecycle` | server | `active`, `contested` or `superseded` in v0.1 |
 | `supersedes` | model, checked | id of a record this replaces |
@@ -382,7 +430,7 @@ and kept as audit, never used.
 
 | Kind | Content | Must derive from |
 |---|---|---|
-| observation | `raw` (verbatim text or a `bytes_ref` hash + path), `channel`, `source` | nothing. Written by the server or through `observe` |
+| observation | `raw` (verbatim text) or `bytes_ref` (§3.2), `channel`, `source`, `event` and `status` (§9.1) | nothing. Written by the server or through `observe`; defaults in §3.2 |
 | percept | `reading` (what the agent took it to mean) | ≥1 observation |
 | episode | `text` (what happened, as experience) | ≥1 percept |
 | belief / impression / procedure | `statement` | ≥1 episode, belief or percept, **with a chain that reaches an observation** |
@@ -397,6 +445,60 @@ This restriction lifts when keeper signing exists.
 
 ---
 
+### 3.2 Observations, ids and stored bytes (v0.3)
+
+**What the server sets on every observation.** `kind` is `observation`
+whatever the caller says. `derived_from` must be empty. `provenance.type` is
+`direct_observation`: the record says what was seen, verbatim, not that
+it is true; what the text claims is the work of a percept, which carries its
+own provenance (`testimony`, `system_state` and the rest of CA §8.1).
+`authority` is `{instruction: false, factual_evidence: true}`. `domain` comes
+from the channel's entry in config (default `["system"]`) unless the caller
+names one. `external_origin` comes from config too: only channels listed as
+the agent's own are `false`, and **memory reads are not on that list** (§11).
+
+**The id.** The canonical record is every field except `id`, as JSON with
+keys sorted, separators `,` and `:`, non-ASCII kept as UTF-8. The id is the
+kind prefix + the first 16 hex characters of its SHA-256. If that id is
+already in the ledger the write is refused (`id_collision`); nothing is ever
+overwritten. A caller field whose name starts with `claimed_` is refused
+(`reserved_field`), so a moved field can't collide with one sent in.
+
+**Stored bytes.** Text up to `max_inline_bytes` (config, default 16,000 bytes
+of UTF-8) is kept inline in `raw`. Above that the server writes the bytes to
+`ledgers/<agent>/blobs/<sha256>` and sets `bytes_ref` itself. A caller may
+send a `bytes_ref` only for a blob already there: the path must resolve
+inside `blobs/` and the file's SHA-256 must match, or it's refused. Blobs are
+written once and never changed. Exactly one of `raw` and `bytes_ref` is
+present.
+
+**Who may say what came in.** `observe` as a model tool takes exactly
+`raw` or `bytes_ref`, and an optional `domain`; anything else is refused by
+its schema. The server sets `channel` to `model_report` and `source` to the
+session, so the model can't name a channel or claim a source; a
+`model_report` is `external_origin: true` (what he says he saw in chat came
+from somewhere). Channels such as `tool:<server>.<tool>` and `memory`, with
+their sources, are set only by the adapter, which reaches the server through
+a separate ingest path that the model has no tool for (T9a: local, with a
+key kept in `install/`). Until T9 that path exists only in tests.
+
+**Refusals are always kept.** Every refusal is written to its own ledger,
+`refusals`, which no layer flag turns off (CA §24.2: a refusal is an
+observation), so L1 off still leaves the refusal recallable once recall
+exists. With L1 off, `observe` is refused with `layer_disabled`.
+
+**One audit entry per call**, holding the call's input, its output, and the
+ids of every record it landed or refused. (Start-up writes its own entries,
+such as the layer flags, before any call.)
+
+**Header and refusal records** have their own shapes, not the common record
+of §3: a ledger header is `kind`, `schema_version`, `ledger`, `created_at`; a
+refusal is `kind`, `id`, `at`, `author` and the refusal content of §3.1.
+
+**Layers stay hidden from the model** (CA §29.1). No tool answer says which
+layers are on. The flags are written to the audit log at start-up and shown
+by an operator command (`mind-server --config <path> status`).
+
 ## 4. The validator
 
 Every `propose` call runs these checks in order and stops at the first
@@ -406,7 +508,7 @@ failure, so a refusal names exactly one reason.
    with `layer_disabled`.
 2. **Shape.** Does the record match its kind's schema?
 3. **Server fields.** Move any model-supplied `id`, `at`, `author`, `used_in`,
-   `external_origin` or `lifecycle` into `claimed_*`.
+   `authority`, `external_origin` or `lifecycle` into `claimed_*`.
 4. **Provenance.** Does every id in `derived_from` exist? For belief,
    impression and procedure: does the chain reach an observation? If not,
    refuse with `no_chain`.
@@ -438,8 +540,8 @@ is still in the file, byte for byte.
 
 | Tool | Does |
 |---|---|
-| `whoami` | agent, session, wake number, server clock, which layers are on |
-| `observe(channel, source, raw \| bytes_ref)` | records an observation. The harness adapter calls it for every tool result and inbound message; the model calls it for what it saw in chat |
+| `whoami` | agent, session, wake number, server clock. **Not** which layers are on (§3.2) |
+| `observe(raw \| bytes_ref, domain?)` | the model's tool: records what he saw in chat as a `model_report` (§3.2) and returns `{id, at}` once the record is durable. Tool results and inbound messages come in through the adapter's ingest path instead, which sets `channel`, `source` and `event` and is idempotent on `event` (§9.1, T9); the model has no tool for it |
 | `propose(kind, record)` | runs the validator (§4) |
 | `recall(query, ledgers?, kinds?, since?, limit?)` | bounded search (§6) |
 | `inspect(id, depth?)` | a record, plus its chain back and its `used_in` forward, bounded to `depth` hops (max 5) |
@@ -484,11 +586,15 @@ is still in the file, byte for byte.
 
 ## 7. Wake and seal
 
-**Wake:** the harness calls `whoami`. The server checks the manifest chain from
+**Wake** (from T8; before T8, `whoami` only reports identity and the clock):
+the harness calls `whoami`. The server checks the manifest chain from
 the last seal, records the result as an observation, and reports it. A missing
 seal for the previous wake is reported as the first finding (the gap is data).
 
 **Seal**, in order:
+0. **Drain** (§9.1): finish every capture in flight, sweep the transcript up to
+   the seal call (not including it), and record the counts. Nothing is
+   promoted or hashed before the drain ends.
 1. Promote anything in `keep` to a thread or episode, through `propose`.
 2. Record `learned` as an episode in the agent's words.
 3. Record `not_owed`.
@@ -497,7 +603,8 @@ seal for the previous wake is reported as the first finding (the gap is data).
 5. Record the seal as an observation carrying the wake number.
 
 If a session ends without a seal, the harness should call `seal` with whatever
-it has, marked `emergency: true`.
+it has, marked `emergency: true`. After a crash nothing may be able to call it:
+the next `whoami` finds the unsealed wake and recovers it (§9.1).
 
 ---
 
@@ -512,22 +619,71 @@ scripts read.
 
 ## 9. Tickets
 
-Each ticket is one reviewable change with its tests. Do them in order. Stop
+Each ticket is one reviewable change with its tests. Do them in order. (A brief
+may group tickets into one run with one commit each; the review then covers
+the group.) Stop
 after each for review.
 
 | # | Ticket | Done when |
 |---|---|---|
-| T1 | Skeleton: server boots on loopback, refuses non-loopback, `config.json`, flags, `whoami` | Tests: binding to `0.0.0.0` is refused; `whoami` returns the server clock |
-| T2 | Record store: append-only JSONL, server fields, `claimed_*`, audit log | Tests: model-supplied `id`/`at` are moved; the byte-for-byte append-only test (§4.4) |
-| T3 | `observe` and the observation layer (L1) | Tests: an observation is immutable; `external_origin` is set for non-self channels |
-| T4 | The chain (L1–L2): percept, episode, belief, impression, procedure; the validator steps 1–5 and 8; `inspect` | Tests: a belief with no chain is refused; `used_in` links build; origin propagates and can't be cleared; `propose` refuses `operator` provenance in v0.1 and accepts `self` |
+| T1 | Skeleton: the `mind_server/` package and its install contract (§1.1); the server boots on loopback, refuses non-loopback; `config.json`, flags, `whoami`, the operator `status` command | Tests: binding to `0.0.0.0` is refused; `whoami` returns the server clock and **no layer flags**; `status` shows them; a built wheel installs in a fresh environment and serves `whoami` over HTTP when started from an unrelated folder; state paths never resolve inside the package |
+| T2 | Record store: append-only JSONL with a schema header, server fields, `claimed_*`, the id rule (§3.2), audit log | Tests: model-supplied `id`/`at`/`authority` are moved; a `claimed_` field sent in is refused; an id collision is refused and nothing changes; an unknown `schema_version` is refused; the byte-for-byte append-only test (§4.4); every call has its audit entry and no tool returns audit content |
+| T3 | `observe` and the observation layer (L1), with §3.2's defaults and stored bytes; `event` accepted and stored (its idempotence is T9) | Tests: an observation is immutable; caller-supplied `kind`, `provenance`, `authority` and `derived_from` don't stick; `external_origin` is set for non-self channels and memory reads; `raw` exactly at and one byte over `max_inline_bytes`; a `bytes_ref` outside `blobs/` or with a wrong hash is refused; `raw` and `bytes_ref` together, or neither, is refused; L1 off refuses with `layer_disabled` |
+| T4 | The chain (L1–L2): percept, episode, belief, impression, procedure; the validator steps 1–5 and 8; `inspect` | Tests: a belief with no chain is refused; `used_in` links build; origin propagates and can't be cleared; `propose` refuses `operator` provenance in v0.1 and accepts `self`; a card citation (§11) resolves to the observation of the read and is refused for a card not in it; read → percept → belief lands in one wake |
 | T5 | `recall` with server budgets and the searched space | Tests: `limit` above the budget is refused, not truncated |
 | T6 | Null token, canary, degraded (L3); validator step 6 | The three fail-once tests in §6 |
 | T7 | Contest and `resolve`; threads with defaults; commitments | Tests: a thread without a default is refused; the loser of `resolve` stays readable |
 | T8 | Seal and the manifest chain | Tests: altering a ledger line is detected at the next wake |
-| T9 | Harness adapter: a small module the template harness calls to `observe` every tool result | Tests against a fake harness. Wiring it into the live template is a separate reviewed change |
+| T9 | Capture: every tool result reaches `observe` exactly once, under the contract in §9.1. **T9a** (server side): event keys and idempotent `observe`, statuses, the drain, recovery of an unsealed wake, the completeness counts. **T9b** (per client): the three routes, (a) servers we own observe at their boundary, (b) the client's post-tool hook, (c) the sweep. Never proxy another site's tools through the harness (tried in the `wake.py` era; capability was lost) | Tests against a fake harness and fixture transcripts: every step observed exactly once across (a)–(c), including two identical results from different calls; concurrent and repeated delivery of one event make one record; a failed call, a call with no result and an empty result are three different things; a crash before seal is recovered at the next `whoami` with the gap counted; mind-server calls are never captured. Before (b) is built for a client, one sealed call dumps the real hook input to `install/diagnostics/`. Wiring into a live harness is a separate reviewed change, per agent |
 | T10 | Research outputs: the per-wake records `RESEARCH-SPEC.md` §6 needs | The research spec's metric scripts run on a fixture ledger |
 | T11 | **(added 21 Oct)** Typed links and `associate`: links written with a type and a reason (by the agent, or by the server where it can tell, e.g. a commitment's source thread); the walk with strength halving per hop | Tests: depth 3 returns no more labels than depth 1; a hop's strength is half the last; an untyped link is refused; nothing writes salience; the derived links of stage C (`mind/LINKS-SPEC.md`) give the same first hop |
+
+### 9.1 The capture contract (T9, v0.3)
+
+**Event key.** Every captured tool result carries `event = {client,
+conversation, call}`: the client's own id for the tool call (Antigravity's
+`toolCall.id`, the same in its pre- and post-tool hooks), plus the
+conversation. Servers we own learn it from the pre-tool hook, which already
+adds `_conversationId` to their calls and will add `_callId` beside it.
+`observe` with a key it already holds lands nothing new and returns the
+existing id; the duplicate goes to the audit log. Two calls with identical
+results have different keys, so both are kept. The key is the identity; the
+content hash is not.
+
+**Status.** An observation records how far the result got, as append-only
+status records (like lifecycle): `generated` (a server we own produced it),
+`delivered` (it is in the client's transcript, so the model had it),
+`failed` (the client reported an error; the error text is `raw`),
+`missing_result` (the transcript has the call and no result; not the same
+as an empty result). A server we own observes before it returns, as
+`generated`; the hook or the sweep adds `delivered` when the step appears in
+the transcript. A result that stays `generated` was produced and never
+reached him: the recall hang of stage D1 is the case this exists for.
+
+**Order.** The hook reads the full transcript for its call. If the step isn't
+there yet it retries for up to `hook_wait_seconds` (config, default 2) and
+then leaves it to the sweep, noting the deferral in the audit log. The sweep
+keeps a durable cursor per conversation in `state/` (not readable by any
+tool), so a sweep that stops resumes where it left off.
+
+**Drain at seal** (§7 step 0): wait for captures in flight, sweep up to the
+seal call, then seal. The seal's own result is never captured.
+
+**What is never captured.** Calls to the mind server itself (`observe`,
+`propose`, `recall`, `seal` and the rest are in its ledger and audit
+already), and anything the client marks as its own instrumentation. The hook
+dump and any capture diagnostics go to `install/diagnostics/`, which no tool
+reads.
+
+**Crash before seal.** `whoami` at the next wake finds the previous wake
+unsealed, sweeps that conversation's transcript from its cursor (the path is
+recorded at wake start), records what it recovered, and writes a seal marked
+`emergency: true, recovered: true` with the gap counts. If the transcript is
+gone, the gap is recorded as such; nothing claims completeness it can't show.
+
+**Counts, every wake** (for RESEARCH-SPEC §6): observed by route (boundary,
+hook, sweep, recovered), duplicates suppressed, deferred, failed,
+missing_result, and results left at `generated`.
 
 **Handoff block** at the end of each ticket, pasted into the
 cognitive-architecture thread log:
@@ -551,4 +707,88 @@ Needs Audrie: <review / decision / no>
 | Q2 | JSONL per ledger, or SQLite with JSONL export? | Audrie | JSONL |
 | Q3 | Budget sizes per ledger | builder proposes, Audrie decides | 20 records per call, 200 per wake |
 | Q4 | Can the model read its own refusals through `recall`? | Audrie | Yes: refusals are observations (CA §24.2) |
-| Q5 | How does the harness adapter reach tool results in each client (Gemini CLI, Antigravity, Claude Code)? | builder | Build for the template's own harness first |
+| Q5 | How does the harness adapter reach tool results in each client (Gemini CLI, Antigravity, Claude Code)? | builder | **v0.2:** the three routes in T9. Antigravity's hook input is to be confirmed by one sealed test call; build for the template's own harness first |
+| Q6 | How does this `recall` relate to the card recall, links and sleep that stages B–D built? Does it replace them, sit beside them, or read the cards as a ledger? | Audrie | **Decided 7 Dec (Audrie): beside them** for stage E. The cards stay his recall, the mind server holds the evidence chain. Revisit after E. Still to set before T5: how the two recall paths share the whole-wake budget (S0.6a) |
+| Q7 | How is an existing agent's memory moved in? | Audrie | **Decided 7 Dec (Audrie): import on first use**, §11 option 2 |
+
+---
+
+## 11. Moving an existing agent in
+
+v0.1 assumed a fresh agent. Sputnik has months of memory: his own files,
+cut into about 4,400 cards. A switch with nothing moved in would start stage
+E with an empty mind. Three options were weighed (7 Dec):
+
+1. **Every card as an observation**, imported at the switch. Everything is
+   citable from the first wake; the ledger starts large.
+2. **Import on first use**: the ledgers start empty, and a card enters when
+   he uses it.
+3. **Start fresh**, old memory readable but never citable.
+
+**Decided 7 Dec (Audrie): option 2.** How it works (v0.3):
+
+- **A card enters by being read.** His card readers (`recall`, `read_card`,
+  `read_thread`, `read_resident` and the rest) are harness tools, so under
+  T9 route (a) each answer is observed at the boundary, verbatim, with its
+  event key. That observation *is* the snapshot of what he saw: the card's
+  text as served, its id and key, and the hash of the source file at that
+  moment. Nothing is re-read later, so a file changed since can't change
+  what he cited. A card he read again after a change is a new observation.
+- **Citing a card** is a `derived_from` entry naming the observation and the
+  part: `{"id": "<observation id>", "card": "<card id>"}`. The validator
+  checks that the card is in that observation's answer, or refuses
+  (`card_not_in_observation`). To cite a card he hasn't read this wake, he
+  reads it first.
+- **The chain still runs through a percept.** A belief can't derive from an
+  observation directly: card → percept (what he takes it to say, with its
+  own provenance, e.g. `testimony` when the card quotes a resident) →
+  belief. Every append is durable before its id is returned, so read →
+  percept → belief can all happen inside one wake.
+- **Origin.** A memory read is `external_origin: true`. His files quote
+  residents and messages verbatim, so text from outside sits inside them and
+  can't be told apart from his own words; that is exactly the route a
+  persisted injection would take. A percept can still be marked as his own
+  reading; the flag only says where the evidence came from.
+- **Growth.** The ledger grows with what he reads, not with his whole past:
+  old memory he never touches never enters. That is growth on demand, not a
+  bound; reads stay bounded by the card budgets, and the store's growth is
+  measured. The switch-over is logged as a change in RESEARCH-SPEC §12.
+
+## 12. What changed from v0.1, and why
+
+- **§1.1 Where the code lives:** in the public template as an installable
+  package; agents install it at a pinned commit. It is built ahead of stage
+  E, apart from the live agent (Audrie, 7 Dec).
+- **Rule 6, stdin:** from stage D1's recall hang (7 Dec).
+- **T9:** three routes to tool results, from Antigravity's own hook
+  documentation (its `PostToolUse` hook gets no result, only the transcript
+  path) and the rule against proxying another site's tools.
+- **Q6, Q7 and §11:** v0.1 predates the cards, links and sleep of stages
+  B–D, and assumed an agent with no past. Audrie decided both on 7 Dec:
+  beside the cards, and import on first use.
+
+**v0.3, the same day, from the review of v0.2** (Codex, Sol medium;
+`dev\scratch-review-spec-v02\REPORT.md`, 13 findings):
+- §3.2: observation defaults (`direct_observation`, server-set authority),
+  the exact id rule, `claimed_` and id collisions, stored bytes, L1 off, and
+  layers hidden from the model. `whoami` no longer reports the layer flags;
+  v0.1 contradicted CA §29.1 there.
+- §1.1: the install contract, schema versions and how a pin moves.
+- §9.1: the capture contract (event keys, status, order, the drain, crash
+  recovery, what is never captured, the counts); T9 split into T9a and T9b.
+  §7 gains the drain.
+- §11: the import procedure. v0.2 gave imports `self` provenance, which is
+  not a CA §8.1 type; a card now enters as the observation of the read that
+  served it, and is cited by observation id and card id.
+- After a second review (`REPORT-2.md`): who may set `channel` and `source`
+  (the model can't; the adapter's ingest path can), a `refusals` ledger no
+  flag turns off, one audit entry per call, Python 3.12+, Q1's stale
+  paragraph, `whoami`'s wake check deferred to T8, grouped ticket runs.
+
+**Still open for v0.4, before T4 and T9 are briefed** (REPORT-2 blockers):
+the provenance vocabulary (`self` and `operator` are used as provenance in
+§3.1 and T4 but aren't CA §8.1 types; `subagent_report` needs its wrapper);
+how a card reader returns its observation id so he can cite it; event
+ingestion that is atomic with its status records, with an `unconfirmed`
+state and multi-part results; and a seal checkpoint defined by hashed byte
+offsets, with later arrivals assigned to the next checkpoint.
