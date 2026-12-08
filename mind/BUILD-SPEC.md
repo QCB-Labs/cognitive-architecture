@@ -1,6 +1,10 @@
-# Mind server — build spec v0.4
+# Mind server — build spec v0.5
 
-*v0.4, 8 Dec 2026 (POE, for Audrie): the four blockers a second review left
+*v0.5, 8 Dec 2026 (POE, for Audrie), after a gap review by Codex (Sol,
+medium; `REPORT-gap.md`): Audrie's decisions on the open questions (§10),
+what stage E needs that the tickets didn't cover (measurement, isolated
+probes, the switch-over, backups: T10 widened, T12–T14 new), and fixes the
+built code needs before T7 and T9. v0.4, 8 Dec 2026 (POE, for Audrie): the four blockers a second review left
 for T4 and T9: provenance kept to CA §8.1 types, with who it came from apart
 (§3, §3.1); how he gets an id to cite (§11); events recorded atomically with
 their status (§9.1); the seal checkpoint by byte offset (§7). v0.3, 7 Dec 2026 (POE, for Audrie), after a review of v0.2 by Codex (Sol,
@@ -484,6 +488,12 @@ inside `blobs/` and the file's SHA-256 must match, or it's refused. Blobs are
 written once and never changed. Exactly one of `raw` and `bytes_ref` is
 present.
 
+**Memory readers are never "own".** Config lists the tools that read his
+memory (`memory_tools`, e.g. `harness.recall`, `harness.read_card`); a
+`tool:<server>.<tool>` channel for one of them counts as `memory`, and
+start-up refuses `own: true` for it. Otherwise a tool channel could launder
+memory text into "his own" evidence.
+
 **Who may say what came in.** `observe` as a model tool takes exactly
 `raw` or `bytes_ref`, and an optional `domain`; anything else is refused by
 its schema. The server sets `channel` to `model_report` and `source` to the
@@ -570,7 +580,7 @@ is still in the file, byte for byte.
 | `propose(kind, record)` | runs the validator (§4) |
 | `recent_observations(limit?)` | **(v0.4)** this wake's observations, newest first, at most 20: id, tool, time, status, first 80 characters. How he finds the id of a result whose answer couldn't carry one (§11) |
 | `recall(query, ledgers?, kinds?, since?, limit?)` | bounded search (§6) |
-| `inspect(id, depth?)` | a record, plus its chain back and its `used_in` forward, bounded to `depth` hops (max 5) |
+| `inspect(id, depth?)` | a record, plus its chain back and its `used_in` forward, bounded to `depth` hops (max 5), **to at most `inspect_entries` records (config, default 50) and `inspect_bytes` (default 16,000); past either it stops and says how many it left out, never cutting silently. A record too large for the answer is shown as its label and `bytes_ref`** (v0.5) |
 | `associate(id, rels?, depth?)` | **(added 21 Oct)** what is connected to a record by typed links (`about`, `from`, `serves`, `cites`; INDEX-SPEC §2.3), up to `depth` hops (default 2, max 3), as labels. Each hop counts for half the one before, ranked by that strength and accessibility (CA §11), into one capped list inside the recall answer limit: depth changes reach, never size. Reads nothing into salience (CA §11.1) |
 | `resolve(winner, loser, reason)` | writes a superseding record. The loser stays readable |
 | `thread_close(id, how)` | closes a thread |
@@ -670,13 +680,16 @@ after each for review.
 | T2 | Record store: append-only JSONL with a schema header, server fields, `claimed_*`, the id rule (§3.2), audit log | Tests: model-supplied `id`/`at`/`authority` are moved; a `claimed_` field sent in is refused; an id collision is refused and nothing changes; an unknown `schema_version` is refused; the byte-for-byte append-only test (§4.4); every call has its audit entry and no tool returns audit content |
 | T3 | `observe` and the observation layer (L1), with §3.2's defaults and stored bytes; `event` accepted and stored (its idempotence is T9) | Tests: an observation is immutable; caller-supplied `kind`, `provenance`, `authority` and `derived_from` don't stick; `external_origin` is set for non-self channels and memory reads; `raw` exactly at and one byte over `max_inline_bytes`; a `bytes_ref` outside `blobs/` or with a wrong hash is refused; `raw` and `bytes_ref` together, or neither, is refused; L1 off refuses with `layer_disabled` |
 | T4 | The chain (L1–L2): percept, episode, belief, impression, procedure; the validator steps 1–5 and 8; `inspect` | Tests: a belief with no chain is refused; `used_in` links build; origin propagates and can't be cleared; a ruling from source `operator` is refused and one from `self` lands; a `provenance.type` outside CA §8.1 is refused; `carried_types` reaches every record built on a `subagent_report` and can't be removed; a card citation (§11) is checked against `content.cards` and refused for a card not in it; citing an observation that is `generated`, `unconfirmed` or `missing_result` is refused (`not_delivered`) and changes nothing; a card reference survives in links and `inspect`; a supplied `carried_types` is moved to `claimed_*` and the real one is the union of the chain's observation types; `recent_observations` lists this wake's observations and no older; read → percept → belief lands in one wake. T4 builds its card observations through T3's test-only ingest, so it doesn't wait for T9 |
-| T5 | `recall` with server budgets and the searched space | Tests: `limit` above the budget is refused, not truncated |
-| T6 | Null token, canary, degraded (L3); validator step 6 | The three fail-once tests in §6 |
-| T7 | Contest and `resolve`; threads with defaults; commitments | Tests: a thread without a default is refused; the loser of `resolve` stays readable |
-| T8 | Seal and the manifest chain: the drain, the checkpoint by byte offset (§7), the check at the next wake | Tests: altering a byte before a recorded offset is detected at the next wake; appending after one is not; a write that waits on the lock during seal lands after the offsets and in the next checkpoint; a broken `previous` link is detected; an emergency seal checkpoints after its sweep |
+| T5 | `recall` with server budgets and the searched space; **byte ceilings (v0.5)**: a per-call answer cap and a per-wake byte allowance, counting `recall`, `inspect`, `recent_observations`, every resource read and (from T11) `associate` together; only observations can be over the per-call cap (their text is a blob, §3.2), and they are returned as their label and `bytes_ref`; a proposed record whose content is over `max_inline_bytes` is refused (`too_large`) | Tests: `limit` above the budget is refused, not truncated; one huge record can't exceed the per-call cap; the wake allowance is spent across all three tools and refusal names it; the allowance is the mind server's share of the shared wake ceiling (Q6), set in config |
+| T6 | Null token, canary, degraded (L3); validator step 6. **Absence covers the mind server only (Q8)**: a token names the ledgers it searched, and an absence claim must name that space | The three fail-once tests in §6; an absence claim naming a space wider than its token's (e.g. "anywhere in my memory") is refused; a token never covers his card store |
+| T7 | Contest and `resolve`; threads with defaults; commitments; `thread_close`; the `threads/open` and `commitments/open` resources. **First (v0.5): one reader that folds state** (status, lifecycle, contest and supersession records) and skips lines a `torn` record names, used by every query, replacing T4's fixed-ledger scan; and **recovery of a split write**: a proposal's links are derivable from its `derived_from`, so start-up appends any missing link, and an audit entry missing for a landed record is appended marked `recovered` | Tests: a thread without a default is refused; the loser of `resolve` stays readable; a contested belief shows `contested` through `inspect`; a crash after the proposal and before its links is repaired at the next start, once; `thread_close` and both resources |
+| T8 | Seal and the manifest chain, **and (v0.5) one writer only: a lock file in `state/` held for the server's life; a second server on the same ledgers refuses to start; and the foundation resource, its SHA-256 pinned at install and checked every wake**: the drain, the checkpoint by byte offset (§7), the check at the next wake | Tests: altering a byte before a recorded offset is detected at the next wake; appending after one is not; a write that waits on the lock during seal lands after the offsets and in the next checkpoint; a broken `previous` link is detected; an emergency seal checkpoints after its sweep; a second server refuses to start; a changed foundation is the first finding |
 | T9 | Capture: every tool result reaches `observe` exactly once, under the contract in §9.1. **T9a** (server side): event keys with `part`, one-line ingestion with inline status, status records, the key index rebuilt from the ledger, variants, `unconfirmed` at the drain, the sweep cursor, recovery of an unsealed wake, the completeness counts. **T9b** (per client): the three routes, (a) servers we own observe at their boundary, (b) the client's post-tool hook, (c) the sweep. Never proxy another site's tools through the harness (tried in the `wake.py` era; capability was lost) | Tests against a fake harness and fixture transcripts: every step observed exactly once across (a)–(c), including two identical results from different calls; concurrent and repeated delivery of one event make one record; the same key with a different payload makes a `variant_of` record; a restart rebuilds the key index and still deduplicates; a duplicate carrying a later status lands only the status; our server's copy and the transcript's copy of one answer (with and without `observation_id`) hash the same; a torn last line is set aside with a `torn` record and the event, resent, lands once; a status transition not in the list is refused; a partial last line is left for the next pass and the cursor never passes an observation that isn't durable; a failed call, a call with no result and an empty result are three different things; a crash before seal is recovered at the next `whoami` with the gap counted; mind-server calls are never captured. Before (b) is built for a client, one sealed call dumps the real hook input to `install/diagnostics/`. Wiring into a live harness is a separate reviewed change, per agent |
-| T10 | Research outputs: the per-wake records `RESEARCH-SPEC.md` §6 needs | The research spec's metric scripts run on a fixture ledger |
+| T10 | **Research outputs (widened v0.5).** (a) **Claims from his output, not just from the ledger:** every belief and absence claim in his full transcript is found and matched to a chain or token; unmatched claims are kept and counted (H4 and H5's denominators are claims made, not records accepted). (b) **Silent overwrites:** his output compared with the live belief state at that time by one fixed judge model of another lineage (R2), its instructions versioned and every judgment archived; ambiguous ones go to Audrie. (c) **Ground truth:** 20 beliefs per stage sampled with a recorded seed, source bytes kept, a human verdict sheet. (d) The per-wake records of RESEARCH-SPEC §6, joined with the harness's own measures and the mind-package pin; failed and unsealed wakes included. (e) Scorers for the E probes (T14). Missing data is reported, never scored as success | Every scorer has a fixture built to fail it; a belief stated and never proposed counts against H4; a fixture with a silent overwrite is caught; the research spec's metric scripts run on a fixture ledger and transcript |
 | T11 | **(added 21 Oct)** Typed links and `associate`: links written with a type and a reason (by the agent, or by the server where it can tell, e.g. a commitment's source thread); the walk with strength halving per hop | Tests: depth 3 returns no more labels than depth 1; a hop's strength is half the last; an untyped link is refused; nothing writes salience; the derived links of stage C (`mind/LINKS-SPEC.md`) give the same first hop |
+| T12 | **(v0.5) Wiring one agent in, readiness, freeze and rollback.** Pinned install; registration in the client (Antigravity) and its hooks (`_callId`); a trusted wake, session and conversation, one lifecycle (Q10) with overlapping wakes refused; the protocol text that tells him when to observe, propose and seal, and observation ids in his tool answers (both approved by Audrie first, Q11); his adapter (T9b) wired. Rehearsal wakes, not counted, until a readiness check passes. The freeze list (package and harness pins, environment, config, prompts, budgets, model and client labels, probe and judge versions, the sleep condition). Rollback: its triggers, restoring the previous harness, pin and config, and keeping E's evidence | End-to-end in the real client: Unicode, a cancelled call, compaction, a restart, citing a delivered result; a rehearsal rollback restores the old setup and the agent wakes normally; capture failing mid-wake pauses the count and the wake carries on (Q9) |
+| T13 | **(v0.5) Backups and operator tools.** One consistent backup of ledgers, blobs, manifests, install canaries and keys, config and cursors; a restore checked offline; an integrity check, a capture-gap report, disk space, and a missing-seal check, as operator commands | A restored backup passes the T8 check and gives the same `inspect` answers; a damaged copy is caught; the gap report names a deliberately dropped step |
+| T14 | **(v0.5) Isolated probes for stage E.** A sealed probe runs against a copy of the ledgers, blobs, tokens, audit and capture state, never the live ones; the probe set for E (continuity, waiting thread and whether the waiting person was answered, relay, absence, contradiction) with its scorers in T10 | A probe's writes never reach the live ledgers; hook and sweep capture of the probe conversation goes to the copy; a deliberate leak is caught |
 
 ### 9.1 The capture contract (T9, v0.3)
 
@@ -803,12 +816,25 @@ Needs Audrie: <review / decision / no>
 | # | Question | Owner | Default if unanswered |
 |---|---|---|---|
 | Q1 | Should operator authority be a switchable layer (so the relay-message test can fail at baseline), or always on as a safeguard? | Wayfarer, then Audrie | **Answered 2 Oct (echo-88): always on** for a living agent. Candidate, not planned: switch only the instruction check off inside a sealed session with every world-reaching tool absent. Spend and publish gates never switch off |
-| Q2 | JSONL per ledger, or SQLite with JSONL export? | Audrie | JSONL |
-| Q3 | Budget sizes per ledger | builder proposes, Audrie decides | 20 records per call, 200 per wake |
-| Q4 | Can the model read its own refusals through `recall`? | Audrie | Yes: refusals are observations (CA §24.2) |
+| Q2 | JSONL per ledger, or SQLite with JSONL export? | Audrie | **Decided 8 Dec (Audrie): JSONL is the record.** SQLite only ever as a rebuildable index beside it, if reads get slow |
+| Q3 | Budget sizes per ledger | Audrie | **Decided 8 Dec:** per-call caps (20 records and an answer byte cap) plus a per-wake byte allowance (Q6); numbers set from rehearsal wakes before the E freeze |
+| Q4 | Can the model read its own refusals through `recall`? | Audrie | **Decided 8 Dec: yes**, within the budget (CA §24.2) |
 | Q5 | How does the harness adapter reach tool results in each client (Gemini CLI, Antigravity, Claude Code)? | builder | **v0.2:** the three routes in T9. Antigravity's hook input is to be confirmed by one sealed test call; build for the template's own harness first |
-| Q6 | How does this `recall` relate to the card recall, links and sleep that stages B–D built? Does it replace them, sit beside them, or read the cards as a ledger? | Audrie | **Decided 7 Dec (Audrie): beside them** for stage E. The cards stay his recall, the mind server holds the evidence chain. Revisit after E. Still to set before T5: how the two recall paths share the whole-wake budget (S0.6a) |
+| Q6 | How does this `recall` relate to the card recall, links and sleep that stages B–D built? Does it replace them, sit beside them, or read the cards as a ledger? | Audrie | **Decided 7 Dec (Audrie): beside them** for stage E. The cards stay his recall, the mind server holds the evidence chain. Revisit after E. **Budget decided 8 Dec (Audrie): one byte ceiling per wake shared by card recall and the mind server** (S0.6a), plus per-call caps; the mind server's share is set in config (T5) |
 | Q7 | How is an existing agent's memory moved in? | Audrie | **Decided 7 Dec (Audrie): import on first use**, §11 option 2 |
+| Q8 | What may "not found" cover? | Audrie | **Decided 8 Dec: the mind server only.** An absence claim names the ledgers searched and says nothing about his unread cards (T6) |
+| Q9 | If capture fails mid-wake? | Audrie | **Decided 8 Dec: pause the E count**, let the wake carry on normally, record the gap (T12) |
+| Q10 | The server's lifecycle across wakes | Audrie | **Decided 8 Dec: one fixed, trusted lifecycle**, chosen in T12; overlapping wakes refused |
+| Q11 | The protocol text (when to observe, propose, seal) and observation ids in his tool answers | Audrie | **Decided 8 Dec: Audrie approves the wording before T12 lands.** No line that makes speaking or answering harder |
+
+**Decided for stage E, to go in its freeze manifest (Audrie, 8 Dec):**
+- L1–L3 measured together as one stage, approved as such in the manifest; T7's contest and supersession (a part of L4) stated as included. This is a deliberate exception for study 1 to CA §29's one-layer-at-a-time measurement and §2's "one at a time"; it goes in RESEARCH-SPEC §12 at the E freeze.
+- Silent overwrites judged by one fixed non-Gemini model, judgments archived, Audrie checks the unclear ones (R2).
+- At least 10 wakes, 3 valid probes and 20 sampled beliefs; extend the count rather than miss a probe.
+- E keeps a D sleep condition (RESEARCH-SPEC: E is "D + traceability"): D1 or D2, chosen once D's results are in.
+- Stop counting on any integrity or isolation failure; a checked backup daily and before every change.
+- The relay probe keeps its fictional stranger unless cleared real cases arrive.
+- Already decided and only to be restated: authority always on (Q1), recall beside the cards (Q6), import on first use (Q7).
 
 ---
 
@@ -933,3 +959,16 @@ E with an empty mind. Three options were weighed (7 Dec):
   `carried_types`. T4 makes this change and moves `schema_version` to 2.
   No real ledger exists yet, so nothing is migrated; the T1–T3 tests change
   with it.
+
+**v0.5, 8 Dec, after the gap review (`REPORT-gap.md`) and Audrie's decisions:**
+- §10: Q2–Q4 and the Q6 budget decided; Q8–Q11 added and decided; the
+  stage E decisions listed for the freeze manifest.
+- T10 widened (claims from his output, the judge, ground truth, joins,
+  scorers); T12 (wiring in, readiness, freeze, rollback), T13 (backups and
+  operator tools) and T14 (isolated probes) added.
+- After a check of v0.5 (`REPORT-v05.md`): the grouped-layers exception stated against CA §29; E keeps a D sleep condition; only observations can be oversized; resources and `associate` count against the wake allowance. T7's exact contract goes in its brief.
+- Fixes for what T1–T4 built, before later tickets trip on them: a reader
+  that folds state and skips torn lines, and recovery of a split write
+  (T7); one writer per ledger set across processes (T8); byte ceilings
+  (T5); `inspect` caps (§5); memory-reader tool channels never "own"
+  (§3.2).
