@@ -583,7 +583,8 @@ is still in the file, byte for byte.
 | `inspect(id, depth?)` | a record, plus its chain back and its `used_in` forward, bounded to `depth` hops (max 5), **to at most `inspect_entries` records (config, default 50) and `inspect_bytes` (default 16,000); past either it stops and says how many it left out, never cutting silently. A record too large for the answer is shown as its label and `bytes_ref`** (v0.5) |
 | `associate(id, rels?, depth?)` | **(added 21 Oct)** what is connected to a record by typed links (`about`, `from`, `serves`, `cites`; INDEX-SPEC §2.3), up to `depth` hops (default 2, max 3), as labels. Each hop counts for half the one before, ranked by that strength and accessibility (CA §11), into one capped list inside the recall answer limit: depth changes reach, never size. Reads nothing into salience (CA §11.1) |
 | `resolve(winner, loser, reason)` | writes a superseding record. The loser stays readable |
-| `thread_close(id, how)` | closes a thread |
+| `thread_close(id, how, note?)` | closes a thread: `how` is `answered`, `defaulted` or `dropped` (T7) |
+| `commitment_close(id, how, evidence?)` | **(added in T7)** closes a commitment: `done` (needs at least one existing record id as evidence), `released` or `broken` |
 | `seal(keep, learned, not_owed)` | ends a wake (§7). Refused without `not_owed`; the literal `NONE` is allowed if it says what was checked |
 
 | Resource | Holds |
@@ -591,6 +592,8 @@ is still in the file, byte for byte.
 | `mind://foundation` | the identity foundation, read-only, with the SHA-256 pinned at install |
 | `mind://threads/open` | open threads with their defaults |
 | `mind://commitments/open` | open commitments, overdue first |
+
+**As built in T7 (schema 3):** `resolve`, `thread_close` and `commitment_close` each write one event record to the `events` ledger, `{kind: "event", id: "evt_…", at, author, action, target, …}`, where `target` is the record acted on (`resolve` names `winner` and `loser`). A contest or supersession is read from the proposal's own `contests` or `supersedes` field; nothing else is written for it. The open-threads and open-commitments resources answer `{entries, omitted}`, at most 50 entries. A link is `{kind: "link", id, from, to, card, index, type: "derived_from", reason: null, at}`, and **its id is hashed from `from`, `to`, `card` (null if absent), `index` and `type` only**, the one exception to §3.2's id rule, so a repaired link gets the id it would have had.
 | `mind://manifest` | the last seal's manifest and whether this wake's check passed |
 
 ---
@@ -972,3 +975,4 @@ E with an empty mind. Three options were weighed (7 Dec):
   (T7); one writer per ledger set across processes (T8); byte ceilings
   (T5); `inspect` caps (§5); memory-reader tool channels never "own"
   (§3.2).
+- After T7 was built (`REPORT-66.md`): `commitment_close` added to §5; event records, the resources' answer and the schema-3 link recorded as built.
