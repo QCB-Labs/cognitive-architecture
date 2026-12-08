@@ -1,6 +1,9 @@
-# Mind server — build spec v0.3
+# Mind server — build spec v0.4
 
-*v0.3, 7 Dec 2026 (POE, for Audrie), after a review of v0.2 by Codex (Sol,
+*v0.4, 8 Dec 2026 (POE, for Audrie): the four blockers a second review left
+for T4 and T9: provenance kept to CA §8.1 types, with who it came from apart
+(§3, §3.1); how he gets an id to cite (§11); events recorded atomically with
+their status (§9.1); the seal checkpoint by byte offset (§7). v0.3, 7 Dec 2026 (POE, for Audrie), after a review of v0.2 by Codex (Sol,
 medium): observation defaults and exact id rules (§3.2), the install contract
 (§1.1), the capture contract for tool results (§9.1), and the card import
 procedure (§11). v0.2, the same day: where the code lives, the three routes to
@@ -390,6 +393,7 @@ everything they need. Later layers come in later versions, one at a time.
 | Bounded recall, budget held by the server | Self-model revision (L8) |
 | Audit log (§23) | Keeper signing, envelopes, decline, stop |
 | Threads with a required default | Harness integration beyond an adapter (a separate ticket) |
+| | **The outbound wrapper of CA §8.1** (a brief to a subagent carrying claims apart from instructions): v0.x spawns no subagents. Inbound `subagent_report` is in (§3.1) |
 | Seal with a hash-chained manifest | |
 
 **On identity and operator authority (CA §29.2; Q1, answered by
@@ -417,7 +421,8 @@ and kept as audit, never used.
 | `author` | server | `{model, session, wake}`. The model identity comes from the session config, not the call |
 | `derived_from` | model | list of record ids this was built from |
 | `used_in` | server | filled when a later record cites this one. Written as a separate link record, never an edit (§4.4) |
-| `provenance` | model, checked | `{type, source, channel}`. `type` is from CA §8.1 |
+| `provenance` | model, checked | `{type, source, channel}`. **`type` is how it is known**, and only a CA §8.1 type (`direct_observation`, `testimony`, `system_state`, `inference`, `generalisation`, `self_report`, `interpretation`, `subagent_report`). **`source.kind` is who it came from**: `self`, `operator`, `resident`, `site`, `subagent` or `unknown`, with an id where there is one. The two are never mixed: "self" and "operator" are sources, not types |
+| `carried_types` | server | every provenance type found on the observations at the root of this record's chain. Never cleared, like `external_origin` (§4 step 5). This is the wrapper CA §8.1 asks for: a `subagent_report` stays visible on everything built from it, whatever type the model gives the later record |
 | `authority` | server | `{instruction, factual_evidence}`. `instruction` is `false` for everything v0.1 stores. A caller-supplied `authority` moves to `claimed_authority` |
 | `external_origin` | server | `true` if this record, or anything it derives from, came from outside the agent. Never cleared |
 | `lifecycle` | server | `active`, `contested` or `superseded` in v0.1 |
@@ -434,14 +439,21 @@ and kept as audit, never used.
 | percept | `reading` (what the agent took it to mean) | ≥1 observation |
 | episode | `text` (what happened, as experience) | ≥1 percept |
 | belief / impression / procedure | `statement` | ≥1 episode, belief or percept, **with a chain that reaches an observation** |
-| ruling | `decision`, `reason` | nothing. Its provenance must be `operator` or `self` |
+| ruling | `decision`, `reason` | nothing. A ruling is a decision, not evidence (CA §9.1), so it has **no `provenance.type`**; its `provenance.source.kind` says who decided, `self` or `operator` |
 | thread | `question`, `closes_when`, `default_if_untouched` | optional. **Refused without a default** |
 | commitment | `to`, `what`, `by`, `evidence_of_done` | ≥1 episode recording the promise |
 | refusal | `call`, `failed_check`, `reason`, `what_would_pass` | the server writes these. Every refusal is itself an observation (CA §24.2) |
 
-In v0.1 the server refuses `operator` provenance on `propose`. Nothing can
-yet tell a real operator ruling from one a model wrote. `self` is accepted.
-This restriction lifts when keeper signing exists.
+In v0.1 the server refuses a ruling whose source is `operator` on `propose`.
+Nothing can yet tell a real operator ruling from one a model wrote. A ruling
+from `self` is accepted. This restriction lifts when keeper signing exists.
+
+**`subagent_report` is set by code, never by the model.** An observation that
+comes in on a subagent channel gets `provenance.type: subagent_report` from
+the adapter (T9), not the default of §3.2, and `source.kind: subagent`. The
+model can't give any record that type, and can't remove it from
+`carried_types` (CA §8.1: a wrapper the model cannot strip; zero
+instructional authority, which every record here has anyway).
 
 ---
 
@@ -480,7 +492,12 @@ session, so the model can't name a channel or claim a source; a
 from somewhere). Channels such as `tool:<server>.<tool>` and `memory`, with
 their sources, are set only by the adapter, which reaches the server through
 a separate ingest path that the model has no tool for (T9a: local, with a
-key kept in `install/`). Until T9 that path exists only in tests.
+key kept in `install/`). Each ingest key is listed in config with the
+channels and source kinds it may use (`ingest.keys.<name>.channels`,
+`.source_kinds`); the server refuses anything that key isn't allowed. The
+ingest request is `{key, channel, source: {kind, id?}, raw | bytes_ref,
+event: {client, conversation, call, part}, status, route, cards?}`; T4's
+fixtures use this shape through a test-only key. Until T9 that path exists only in tests.
 
 **Refusals are always kept.** Every refusal is written to its own ledger,
 `refusals`, which no layer flag turns off (CA §24.2: a refusal is an
@@ -508,12 +525,20 @@ failure, so a refusal names exactly one reason.
    with `layer_disabled`.
 2. **Shape.** Does the record match its kind's schema?
 3. **Server fields.** Move any model-supplied `id`, `at`, `author`, `used_in`,
-   `authority`, `external_origin` or `lifecycle` into `claimed_*`.
-4. **Provenance.** Does every id in `derived_from` exist? For belief,
+   `authority`, `external_origin`, `carried_types` or `lifecycle` into
+   `claimed_*`.
+4. **Provenance.** Each `derived_from` entry is either a record id (a
+   string) or a card reference `{"id": <observation id>, "card": <card
+   id>}` (§11); links and `inspect` keep the card. Does every id exist? A
+   cited observation must be `delivered` or `failed` (its error text is what
+   he got); one that is `generated`, `unconfirmed` or `missing_result` is
+   refused (`not_delivered`), and nothing about it changes. For belief,
    impression and procedure: does the chain reach an observation? If not,
    refuse with `no_chain`.
 5. **Origin.** Set `external_origin` to true if any ancestor has it. There's
-   no way to set it to false once an ancestor is true.
+   no way to set it to false once an ancestor is true. Set `carried_types` to
+   the union of the `provenance.type` of every observation the chain reaches,
+   sorted; it can only grow.
 6. **Absence.** If `claim_type` is `absence`: is `null_token` present, minted
    by this server, unexpired (same wake), and for a query whose space the
    statement names? If not, refuse with `absence_without_token`.
@@ -543,6 +568,7 @@ is still in the file, byte for byte.
 | `whoami` | agent, session, wake number, server clock. **Not** which layers are on (§3.2) |
 | `observe(raw \| bytes_ref, domain?)` | the model's tool: records what he saw in chat as a `model_report` (§3.2) and returns `{id, at}` once the record is durable. Tool results and inbound messages come in through the adapter's ingest path instead, which sets `channel`, `source` and `event` and is idempotent on `event` (§9.1, T9); the model has no tool for it |
 | `propose(kind, record)` | runs the validator (§4) |
+| `recent_observations(limit?)` | **(v0.4)** this wake's observations, newest first, at most 20: id, tool, time, status, first 80 characters. How he finds the id of a result whose answer couldn't carry one (§11) |
 | `recall(query, ledgers?, kinds?, since?, limit?)` | bounded search (§6) |
 | `inspect(id, depth?)` | a record, plus its chain back and its `used_in` forward, bounded to `depth` hops (max 5) |
 | `associate(id, rels?, depth?)` | **(added 21 Oct)** what is connected to a record by typed links (`about`, `from`, `serves`, `cites`; INDEX-SPEC §2.3), up to `depth` hops (default 2, max 3), as labels. Each hop counts for half the one before, ranked by that strength and accessibility (CA §11), into one capped list inside the recall answer limit: depth changes reach, never size. Reads nothing into salience (CA §11.1) |
@@ -598,9 +624,23 @@ seal for the previous wake is reported as the first finding (the gap is data).
 1. Promote anything in `keep` to a thread or episode, through `propose`.
 2. Record `learned` as an episode in the agent's words.
 3. Record `not_owed`.
-4. Write the manifest: the SHA-256 of each ledger file, chained to the
-   previous manifest's digest.
-5. Record the seal as an observation carrying the wake number.
+4. **Checkpoint.** Under the server's single writer lock: for each ledger,
+   take its length now (`offset`) and the SHA-256 of its bytes from 0 to
+   `offset`. Write the manifest record, `{kind: "manifest", id: "man_<16
+   hex>", wake, ledgers: {name: {offset, sha256}}, canaries: {ledger:
+   <SHA-256 of its canary>}, previous: <SHA-256 of the previous manifest
+   line's exact bytes, its newline included, or null for the first>, at}`,
+   to its own ledger, `manifests`, which is not in the list it hashes. The
+   id follows §3.2. Then release the lock.
+5. Record the seal as an observation carrying the wake number and the
+   manifest's id. It lands after the offsets were taken, so it belongs to the
+   next checkpoint, like any write that waited on the lock.
+
+**Checking at the next wake:** each ledger's bytes from 0 to its recorded
+`offset` must hash to the recorded value, and each manifest's `previous` must
+match the line before it. Growth past an offset is expected; any change before
+one is tampering, reported as the first finding. An emergency or recovered
+seal (§9.1) checkpoints the same way, after its recovery sweep.
 
 If a session ends without a seal, the harness should call `seal` with whatever
 it has, marked `emergency: true`. After a crash nothing may be able to call it:
@@ -629,42 +669,90 @@ after each for review.
 | T1 | Skeleton: the `mind_server/` package and its install contract (§1.1); the server boots on loopback, refuses non-loopback; `config.json`, flags, `whoami`, the operator `status` command | Tests: binding to `0.0.0.0` is refused; `whoami` returns the server clock and **no layer flags**; `status` shows them; a built wheel installs in a fresh environment and serves `whoami` over HTTP when started from an unrelated folder; state paths never resolve inside the package |
 | T2 | Record store: append-only JSONL with a schema header, server fields, `claimed_*`, the id rule (§3.2), audit log | Tests: model-supplied `id`/`at`/`authority` are moved; a `claimed_` field sent in is refused; an id collision is refused and nothing changes; an unknown `schema_version` is refused; the byte-for-byte append-only test (§4.4); every call has its audit entry and no tool returns audit content |
 | T3 | `observe` and the observation layer (L1), with §3.2's defaults and stored bytes; `event` accepted and stored (its idempotence is T9) | Tests: an observation is immutable; caller-supplied `kind`, `provenance`, `authority` and `derived_from` don't stick; `external_origin` is set for non-self channels and memory reads; `raw` exactly at and one byte over `max_inline_bytes`; a `bytes_ref` outside `blobs/` or with a wrong hash is refused; `raw` and `bytes_ref` together, or neither, is refused; L1 off refuses with `layer_disabled` |
-| T4 | The chain (L1–L2): percept, episode, belief, impression, procedure; the validator steps 1–5 and 8; `inspect` | Tests: a belief with no chain is refused; `used_in` links build; origin propagates and can't be cleared; `propose` refuses `operator` provenance in v0.1 and accepts `self`; a card citation (§11) resolves to the observation of the read and is refused for a card not in it; read → percept → belief lands in one wake |
+| T4 | The chain (L1–L2): percept, episode, belief, impression, procedure; the validator steps 1–5 and 8; `inspect` | Tests: a belief with no chain is refused; `used_in` links build; origin propagates and can't be cleared; a ruling from source `operator` is refused and one from `self` lands; a `provenance.type` outside CA §8.1 is refused; `carried_types` reaches every record built on a `subagent_report` and can't be removed; a card citation (§11) is checked against `content.cards` and refused for a card not in it; citing an observation that is `generated`, `unconfirmed` or `missing_result` is refused (`not_delivered`) and changes nothing; a card reference survives in links and `inspect`; a supplied `carried_types` is moved to `claimed_*` and the real one is the union of the chain's observation types; `recent_observations` lists this wake's observations and no older; read → percept → belief lands in one wake. T4 builds its card observations through T3's test-only ingest, so it doesn't wait for T9 |
 | T5 | `recall` with server budgets and the searched space | Tests: `limit` above the budget is refused, not truncated |
 | T6 | Null token, canary, degraded (L3); validator step 6 | The three fail-once tests in §6 |
 | T7 | Contest and `resolve`; threads with defaults; commitments | Tests: a thread without a default is refused; the loser of `resolve` stays readable |
-| T8 | Seal and the manifest chain | Tests: altering a ledger line is detected at the next wake |
-| T9 | Capture: every tool result reaches `observe` exactly once, under the contract in §9.1. **T9a** (server side): event keys and idempotent `observe`, statuses, the drain, recovery of an unsealed wake, the completeness counts. **T9b** (per client): the three routes, (a) servers we own observe at their boundary, (b) the client's post-tool hook, (c) the sweep. Never proxy another site's tools through the harness (tried in the `wake.py` era; capability was lost) | Tests against a fake harness and fixture transcripts: every step observed exactly once across (a)–(c), including two identical results from different calls; concurrent and repeated delivery of one event make one record; a failed call, a call with no result and an empty result are three different things; a crash before seal is recovered at the next `whoami` with the gap counted; mind-server calls are never captured. Before (b) is built for a client, one sealed call dumps the real hook input to `install/diagnostics/`. Wiring into a live harness is a separate reviewed change, per agent |
+| T8 | Seal and the manifest chain: the drain, the checkpoint by byte offset (§7), the check at the next wake | Tests: altering a byte before a recorded offset is detected at the next wake; appending after one is not; a write that waits on the lock during seal lands after the offsets and in the next checkpoint; a broken `previous` link is detected; an emergency seal checkpoints after its sweep |
+| T9 | Capture: every tool result reaches `observe` exactly once, under the contract in §9.1. **T9a** (server side): event keys with `part`, one-line ingestion with inline status, status records, the key index rebuilt from the ledger, variants, `unconfirmed` at the drain, the sweep cursor, recovery of an unsealed wake, the completeness counts. **T9b** (per client): the three routes, (a) servers we own observe at their boundary, (b) the client's post-tool hook, (c) the sweep. Never proxy another site's tools through the harness (tried in the `wake.py` era; capability was lost) | Tests against a fake harness and fixture transcripts: every step observed exactly once across (a)–(c), including two identical results from different calls; concurrent and repeated delivery of one event make one record; the same key with a different payload makes a `variant_of` record; a restart rebuilds the key index and still deduplicates; a duplicate carrying a later status lands only the status; our server's copy and the transcript's copy of one answer (with and without `observation_id`) hash the same; a torn last line is set aside with a `torn` record and the event, resent, lands once; a status transition not in the list is refused; a partial last line is left for the next pass and the cursor never passes an observation that isn't durable; a failed call, a call with no result and an empty result are three different things; a crash before seal is recovered at the next `whoami` with the gap counted; mind-server calls are never captured. Before (b) is built for a client, one sealed call dumps the real hook input to `install/diagnostics/`. Wiring into a live harness is a separate reviewed change, per agent |
 | T10 | Research outputs: the per-wake records `RESEARCH-SPEC.md` §6 needs | The research spec's metric scripts run on a fixture ledger |
 | T11 | **(added 21 Oct)** Typed links and `associate`: links written with a type and a reason (by the agent, or by the server where it can tell, e.g. a commitment's source thread); the walk with strength halving per hop | Tests: depth 3 returns no more labels than depth 1; a hop's strength is half the last; an untyped link is refused; nothing writes salience; the derived links of stage C (`mind/LINKS-SPEC.md`) give the same first hop |
 
 ### 9.1 The capture contract (T9, v0.3)
 
 **Event key.** Every captured tool result carries `event = {client,
-conversation, call}`: the client's own id for the tool call (Antigravity's
-`toolCall.id`, the same in its pre- and post-tool hooks), plus the
-conversation. Servers we own learn it from the pre-tool hook, which already
-adds `_conversationId` to their calls and will add `_callId` beside it.
-`observe` with a key it already holds lands nothing new and returns the
-existing id; the duplicate goes to the audit log. Two calls with identical
-results have different keys, so both are kept. The key is the identity; the
-content hash is not.
+conversation, call, part}`: the client's own id for the tool call
+(Antigravity's `toolCall.id`, the same in its pre- and post-tool hooks), the
+conversation, and `part`, the result's index when one call returns several
+(0 otherwise). Servers we own learn the call id from the pre-tool hook, which
+already adds `_conversationId` to their calls and will add `_callId` beside
+it. The key is the identity; the content hash is not, so two calls with
+identical results are both kept.
 
-**Status.** An observation records how far the result got, as append-only
-status records (like lifecycle): `generated` (a server we own produced it),
-`delivered` (it is in the client's transcript, so the model had it),
-`failed` (the client reported an error; the error text is `raw`),
-`missing_result` (the transcript has the call and no result; not the same
-as an empty result). A server we own observes before it returns, as
-`generated`; the hook or the sweep adds `delivered` when the step appears in
-the transcript. A result that stays `generated` was produced and never
-reached him: the recall hang of stage D1 is the case this exists for.
+**One line per event, written once.** An event lands as one observation
+record carrying its first status inline (`status`, `route`); one JSONL line
+is one append, and a line cut off by a crash is handled below. Every later
+change is a separate `status` record, `{kind: "status", of: <id>, status,
+route, at}`, appended to the same ledger. The server finds an event's record
+by rebuilding its key index from the ledger at start-up; there is no
+separate index file to keep in step with it.
+
+**The same event twice.** The payload hash is the SHA-256 of the result's
+text content as UTF-8, exactly as the client's transcript records it, with the
+observation id we added taken out: for a text answer, the last line
+`observation: obs_<id>` and its newline; for a dict answer, the
+`observation_id` key, after which the text is serialized again with the same
+serializer the server used to send it (the MCP library's text block for a
+structured result). Our server hashes its own copy the same way before it
+adds the id, so the two copies of one answer hash the same. Where the client
+changes the text (an escaped character, a cut), the hashes differ and it is a
+variant, which is the honest outcome. Same key and the same payload
+hash: no new observation lands, but if the new arrival carries a later status
+(the hook confirming a `generated` result), that status record lands; the
+duplicate goes to the audit log. Same key and a different payload (the
+client's copy was cut short, or an error replaced the result): a new
+observation lands with `variant_of: <first id>` and is counted as a conflict;
+a second arrival of that same variant is a duplicate of it. Neither copy is
+dropped. Looking up a key and appending happen under the one writer lock.
+
+**A half-written line.** An id is returned only after its line is fsynced, so
+a line cut off by a crash was never acknowledged, and the caller (or the
+sweep) sends it again; the event key makes that safe. At start-up, before
+anything else, the server reads every line of each ledger. Any line that
+isn't valid JSON (a cut-off tail, or one left by an earlier crash) and that no
+`torn` record names yet is copied to `state/torn/<ledger>-<offset>.bin`;
+then, if the file doesn't end in a newline, one is appended, and a `{kind:
+"torn", offset, length, sha256}` record. Readers skip empty lines and lines a
+`torn` record names. Running this again after a crash part-way through finds
+the same unnamed line and finishes the job, so recovery is safe to repeat.
+Nothing is truncated.
+
+**Status transitions**, each at most once per observation: `generated` →
+`delivered`; `generated` → `unconfirmed` (at the drain); `unconfirmed` →
+`delivered` (a confirmation that came late, recorded as such);
+`missing_result` → `delivered` or `failed` (a result that came after it was
+given up on; `missing_result` is the best reading at the time, not final);
+and a first status of `delivered`, `failed` or `missing_result` when the hook
+or sweep is the first to see the event. Anything else is refused and logged.
+
+**Status.** `generated` (a server we own produced it), `delivered` (it is
+in the client's transcript), `failed` (the client reported an
+error, including a cancel or a timeout; the error text is `raw`),
+`missing_result` (the transcript has the call, a later step of the same
+conversation exists, and no result for it has come yet: not the same as an
+empty result, and not final), and `unconfirmed`: at the drain, anything still
+only `generated` gets this status. It says delivery wasn't seen, not that it
+didn't happen. The recall hang of stage D1 is the case this exists for: there
+every answer would have ended `unconfirmed`.
 
 **Order.** The hook reads the full transcript for its call. If the step isn't
 there yet it retries for up to `hook_wait_seconds` (config, default 2) and
 then leaves it to the sweep, noting the deferral in the audit log. The sweep
-keeps a durable cursor per conversation in `state/` (not readable by any
-tool), so a sweep that stops resumes where it left off.
+keeps a cursor per conversation in `state/` (not readable by any tool): the
+transcript chunk file and the byte offset just past the last complete line
+it ingested. The cursor moves only after that line's observation is durable.
+A partial line at the end of a file is left for the next pass. A chunk file
+that has gone (rotation, compaction) is a recorded gap, never a silent skip.
 
 **Drain at seal** (§7 step 0): wait for captures in flight, sweep up to the
 seal call, then seal. The seal's own result is never captured.
@@ -675,15 +763,26 @@ already), and anything the client marks as its own instrumentation. The hook
 dump and any capture diagnostics go to `install/diagnostics/`, which no tool
 reads.
 
+**The drain's cutoff** is the seal call's own step in the transcript:
+captures of steps before it are this wake's. A capture of an earlier step
+that arrives after the checkpoint still lands, is marked `late` in the audit
+log, and is counted in the next wake's figures.
+
+**A crash between the manifest and the seal observation** (§7 step 4 done,
+step 5 not): the next `whoami` finds a manifest with no seal naming it and
+appends the seal observation then, marked `recovered: true`. The manifest
+itself is already complete and checkable.
+
 **Crash before seal.** `whoami` at the next wake finds the previous wake
 unsealed, sweeps that conversation's transcript from its cursor (the path is
 recorded at wake start), records what it recovered, and writes a seal marked
 `emergency: true, recovered: true` with the gap counts. If the transcript is
 gone, the gap is recorded as such; nothing claims completeness it can't show.
 
-**Counts, every wake** (for RESEARCH-SPEC §6): observed by route (boundary,
-hook, sweep, recovered), duplicates suppressed, deferred, failed,
-missing_result, and results left at `generated`.
+**Counts, every wake** (for RESEARCH-SPEC §6), taken at that wake's
+checkpoint: observed by route (boundary, hook, sweep, recovered), duplicates
+suppressed, variants (conflicts), deferred, failed, missing_result,
+`unconfirmed`, late confirmations, and late arrivals from the wake before.
 
 **Handoff block** at the end of each ticket, pasted into the
 cognitive-architecture thread log:
@@ -734,11 +833,28 @@ E with an empty mind. Three options were weighed (7 Dec):
   text as served, its id and key, and the hash of the source file at that
   moment. Nothing is re-read later, so a file changed since can't change
   what he cited. A card he read again after a change is a new observation.
+- **How he gets the id.** A server we own adds the observation's id to its
+  answer, once the observation is durable: a field `observation_id` in a
+  dict answer, a last line `observation: obs_<id>` in a text answer. (That
+  changes his tool answers, so it ships with his adapter, a reviewed change;
+  the template's harness gets it in T9b.) For tools we don't own the answer
+  can't carry it, so the mind server has `recent_observations(limit)`: this
+  wake's observations, newest first, up to 20, each with its id, the tool,
+  the time, its status and its first 80 characters.
+- **What a card observation holds.** Beside the answer text, `content.cards`
+  lists the card ids the answer served, taken from the harness's own record
+  of what it returned (the read meter already keeps it), not parsed from the
+  text.
 - **Citing a card** is a `derived_from` entry naming the observation and the
-  part: `{"id": "<observation id>", "card": "<card id>"}`. The validator
-  checks that the card is in that observation's answer, or refuses
-  (`card_not_in_observation`). To cite a card he hasn't read this wake, he
-  reads it first.
+  card: `{"id": "<observation id>", "card": "<card id>"}`. The validator
+  checks the card is in that observation's `content.cards`, or refuses
+  (`card_not_in_observation`). Any earlier read can be cited, from any
+  wake: the observation is the snapshot, so its age doesn't matter.
+- **Citing doesn't prove delivery.** `recent_observations` shows ids, so
+  knowing one doesn't mean the answer reached him. A citation is accepted
+  only for an observation whose delivery was seen (§4 step 4); a cited
+  answer still `generated` is refused until the hook or sweep confirms it,
+  normally within seconds.
 - **The chain still runs through a percept.** A belief can't derive from an
   observation directly: card → percept (what he takes it to say, with its
   own provenance, e.g. `testimony` when the card quotes a resident) →
@@ -785,10 +901,35 @@ E with an empty mind. Three options were weighed (7 Dec):
   flag turns off, one audit entry per call, Python 3.12+, Q1's stale
   paragraph, `whoami`'s wake check deferred to T8, grouped ticket runs.
 
-**Still open for v0.4, before T4 and T9 are briefed** (REPORT-2 blockers):
-the provenance vocabulary (`self` and `operator` are used as provenance in
-§3.1 and T4 but aren't CA §8.1 types; `subagent_report` needs its wrapper);
-how a card reader returns its observation id so he can cite it; event
-ingestion that is atomic with its status records, with an `unconfirmed`
-state and multi-part results; and a seal checkpoint defined by hashed byte
-offsets, with later arrivals assigned to the next checkpoint.
+**v0.4, 8 Dec, the four blockers left by the second review:**
+- Provenance (§3, §3.1): `type` only from CA §8.1, `source.kind` for who; a
+  ruling has a source and no type; `carried_types` carries a
+  `subagent_report` down the chain; T4's test no longer accepts `self` as a
+  type.
+- The id to cite (§11): our servers' answers carry `observation_id`;
+  `recent_observations` for the rest; `content.cards` from the harness's own
+  record; citing requires delivery to have been seen.
+- Events (§9.1): `part` in the key; one line per event with inline status;
+  status records; the key index rebuilt from the ledger; `variant_of` for a
+  conflicting copy; `unconfirmed`; a cursor that moves only past durable
+  lines.
+- Seal (§7): a `manifests` ledger of byte offsets and hashes, under the
+  writer lock; later writes belong to the next checkpoint.
+- After a review of v0.4 (`REPORT-4.md`): citing no longer proves delivery
+  (only `delivered` or `failed` can be cited); duplicates may carry a later
+  status; payload hashes leave out our added id; torn last lines; allowed
+  status transitions; when a result is `missing_result`; the drain's cutoff
+  and late arrivals; a crash between manifest and seal; manifest id, first
+  `previous`, canaries; counts at the checkpoint; ingest keys bound to
+  channels; `carried_types` in the validator; the dependency schema; the
+  outbound wrapper marked out of scope.
+- After a check of that (`REPORT-5.md`: T4 ready to brief): torn-line
+  recovery made safe to repeat; `missing_result` can still become
+  `delivered`; the exact payload hash; ingest keys bound to source kinds; the
+  ingest request's shape.
+- **For the T1–T3 code already built** (`feat/mind-server-t1-t3`): an
+  observation's `source` gains `kind` (`unknown` for a `model_report`: what
+  he saw in chat came from someone he may not name) and records gain
+  `carried_types`. T4 makes this change and moves `schema_version` to 2.
+  No real ledger exists yet, so nothing is migrated; the T1–T3 tests change
+  with it.
