@@ -543,7 +543,7 @@ failure, so a refusal names exactly one reason.
    cited observation must be `delivered` or `failed` (its error text is what
    he got); one that is `generated`, `unconfirmed` or `missing_result` is
    refused (`not_delivered`), and nothing about it changes. For belief,
-   impression and procedure: does the chain reach an observation? If not,
+   impression and procedure: does the chain reach an observation, **or a null-token record** (an absence belief's evidence, T6)? If not,
    refuse with `no_chain`.
 5. **Origin.** Set `external_origin` to true if any ancestor has it. There's
    no way to set it to false once an ancestor is true. Set `carried_types` to
@@ -596,6 +596,8 @@ is still in the file, byte for byte.
 **As built in T7 (schema 3):** `resolve`, `thread_close` and `commitment_close` each write one event record to the `events` ledger, `{kind: "event", id: "evt_…", at, author, action, target, …}`, where `target` is the record acted on (`resolve` names `winner` and `loser`). A contest or supersession is read from the proposal's own `contests` or `supersedes` field; nothing else is written for it. The open-threads and open-commitments resources answer `{entries, omitted}`, at most 50 entries. A link is `{kind: "link", id, from, to, card, index, type: "derived_from", reason: null, at}`, and **its id is hashed from `from`, `to`, `card` (null if absent), `index` and `type` only**, the one exception to §3.2's id rule, so a repaired link gets the id it would have had.
 
 **As built in T5:** a record's size is measured with the same JSON serializer that sends answers, escapes included; an answer's `bytes` counts itself, and since that count doesn't always settle, the serializer may add trailing whitespace so it is exact; `inspect` may show a record of any kind as a label when it can't fit its answer (§5), while `recall`'s oversize labels are observations only, because `propose` refuses any stored record over `max_inline_bytes` (`too_large`), `claimed_*` fields included.
+
+**As built in T6 (schema 4):** every searchable ledger is created at start-up with its canary; a registered ledger that's gone is never recreated; each ledger fails on its own, and a recall is `degraded` if a ledger in its space, or `links` or `events`, failed. A null token's space is `{ledgers, kinds, since, include_superseded}`, recorded in a `tokens` ledger before the answer returns, valid for its wake. An absence belief names a space that narrows its token's, never widens it (`space_mismatch`), gets `content.searched` from the server, and has the token's record as the root of its chain. `read_blob` reads a blob observation by byte range, moved to whole UTF-8 characters, with its hash checked every read.
 | `mind://manifest` | the last seal's manifest and whether this wake's check passed |
 
 ---
@@ -615,8 +617,11 @@ is still in the file, byte for byte.
 - **Degraded:** if any store in the space couldn't be read, or a whole-store
   scan didn't return that store's canary, return `degraded: true`, list which
   stores failed, and **mint no token**.
-- **Canary:** one per ledger, random content, created at install, stored only
-  in `mind/install/` (gitignored), and pinned in the manifest. A whole-store
+- **Canary:** one per searchable ledger, random content, created with the
+  ledger (all are created at start-up). **As built in T6:** its value is a
+  line in the ledger itself, right after the header; its SHA-256 is what is
+  kept in `install/canaries.json` (gitignored), and later pinned in the
+  manifest (T8). A whole-store
   scan must return it. Ordinary results must never show it to the model: the
   server strips it after checking.
 - **Fail once:** a test deletes a known record and confirms the count drops,
@@ -979,3 +984,4 @@ E with an empty mind. Three options were weighed (7 Dec):
   (§3.2).
 - After T7 was built (`REPORT-66.md`): `commitment_close` added to §5; event records, the resources' answer and the schema-3 link recorded as built.
 - After T5 was built (`REPORT-67.md`) and a measurement of his reads (8 Dec): the shared ceiling defined as card reads measured plus the mind server's share enforced (Q6); `read_blob` added to T6; the growth figure as the trigger for the SQLite index (Q2); T5 recorded as built.
+- After T6 was built (`REPORT-68.md`): §4 step 4 lets a chain end at a null-token record; §6's canary storage as built; T6 recorded as built.
