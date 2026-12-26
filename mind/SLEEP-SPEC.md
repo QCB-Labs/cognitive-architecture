@@ -218,6 +218,8 @@ without changes if `STOP.md` stands. The read-log guard also stops it if
 the newest event is a `wake` read less than 45 minutes old with no `closed`
 line for its wake, unless HEAD's commit time is newer than the wake read.
 A newer commit clears only this guard and does not establish closure.
+
+**As built, 26 Dec (Sputnik `baa24cc`).** The guard also reads Antigravity's own transcript for every conversation that could belong to the agent's workspace. Sleep runs only if every one has ended (last row a model reply, DONE, no pending tool call) or died (ERROR) and is quiet. Anything running, unknown, unreadable or ambiguous blocks the run, and the whole check is repeated just before the layer is replaced. Conversations seen waiting are kept on a private list until they are seen to end. The operator can list them (`--stranded`), release one (`--release <id> --confirm`) or rebuild the list from current evidence (`--reconcile --confirm`). Nothing stops a wake from starting during a run, so sleep runs in a gap between scheduled wakes.
 That check can't see a wake that hasn't read anything yet, so the schedule
 keeps sleep out of the wake window as well; the report says which guard,
 if any, stopped a run.

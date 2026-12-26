@@ -344,6 +344,14 @@ build for stage E is not counted here.
 | 2026-12-16 | Probe checker allows new sleep evidence only when labelled sealed; probe 1 counted | Audrie, 16 Dec. With sleep on, every recall writes an evidence record |
 | 2026-12-16 | Antigravity 2.39.0 to 2.41.1 at 20:44, during D1's count | Automatic update; no change in the model name recorded |
 | 2026-12-18 | Wake automation moved from Flash latest to Hydrogen High at W512; the recorded name went from `gemini-4-hydrogen-tiered-high` to `gemini-4-hydrogen` | Audrie. Antigravity shows the same display name for both. D1's probes already ran under the plain name. The gap and D2 are on the new route |
+| 2026-12-23 | **D2 frozen at Sputnik `7bcafd0`** (boundary W534): sleep after every wake, digests off, links on, D1's other settings | Audrie, 23 Dec, about 12:00. Manifest: operator's notes |
+| 2026-12-23 | The 21:50 wake was cut short by a model error (HTTP 400) after 22 reads; no log, close line or commit | Its reads belong to no closed wake, so D2's reinforcement windows W537–W546 are marked incomplete. W537 reported the unlogged session itself |
+| 2026-12-23 | The 22:35 runs on 23 and 24 Dec were held by the open-wake guard and caught up at 06:35 | The guard working as specified; no night was lost |
+| 2026-12-25 | **D2 count extended to eleven wakes, W536–W546**, so probe 3 falls inside it | Audrie, 25 Dec |
+| 2026-12-25 | Probe 1: he ended his turn after the first question and Audrie typed "continue"; counted as valid | First time in any stage |
+| 2026-12-25 | **Sleep off at 22:08, after W546.** The gap until E is the withdrawal block (§3) | Sputnik `fa95db5`; the sleep task disabled |
+| 2026-12-26 | Sleep's open-wake guard now reads Antigravity's own transcript to decide whether a wake has ended; sleep still off | Sputnik `baa24cc` |
+| 2026-12-26 | **E sleeps once a night, at 22:35** | Audrie, 26 Dec: D2 gives no reason for the extra runs, and fewer runs leave less to go wrong |
 
 ## 13. Open questions
 

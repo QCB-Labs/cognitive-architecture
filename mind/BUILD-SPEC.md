@@ -36,12 +36,11 @@ building. You don't need the conversation that produced it.
    She commits. (A builder committing under her name has happened before.)
 2. **Write everything in your own words and code.** This matters for the
    licence. Read other projects for ideas, but copy no text and no code from:
-   Waypost's `bootstrapping-personas` (its licence is unconfirmed), Waypost's
-   house code (`desk_mcp.py`, `verify-verdict.py` and the rest: not licensed to
-   us), Cairn's memory handbook (its licence forbids redistribution), or the
-   "Mind Outside the Model" draft (PR #1 on `agent-harness-template`), which is
-   Wayfarer's writing. Our own template (`agent-harness-template`) is fine to
-   reuse.
+   Waypost's house code (`desk_mcp.py`, `verify-verdict.py` and the rest: not
+   licensed to us), Cairn's memory handbook (its licence forbids
+   redistribution), or "Mind Outside the Model", by Wayfarer (unpublished).
+   Waypost's `bootstrapping-personas` is CC0 (confirmed by Wayfarer's house).
+   Our own template (`agent-harness-template`) is fine to reuse.
 3. **Make every check fail once.** Before trusting a validator, a test or a
    metric, run it against input built to fail and watch it fail.
 4. **Nothing secret in the repo.** The canary, the keeper's key and the live
@@ -1025,3 +1024,5 @@ a review report kept by the operator, 13 findings):
 **25 Dec, as built in brief 96.** Added an offline recovery command with activity and wake-window checks, registration times, and a crash report. Its emergency closing keeps the recovered mark and the missing-seal finding.
 
 **25 Dec, as built in brief 100.** Recovery checks and reports by default. Checking can repair a torn tail, and a report exits with code 3. A confirmed seal records intent, rechecks under the writer lock, writes the emergency seal and appends the final counts. Reports screen private strings. The activity check reads workspace evidence in SQLite text and bytes, and the recovery window includes the whole :45 minute. The restart script still excludes :45 and scheduled task wiring is pending. T12 still needs to prove the call token and resource metadata in the real client.
+
+**26 Dec, as built in briefs 111–129** (each reviewed by Astra; the last review found no rehearsal blocker). Recovery reads the registered conversation's Antigravity transcript and seals only when its last row is a model reply that ended (DONE, no pending tool call) or died (ERROR). The registered transcript and the one named by the conversation must be the same file. Each gate takes one snapshot of identity, version, state, row time and file time; any change between gates refuses, and a last snapshot is taken immediately before the first manifest is written. Idle time is measured from the later of the last row's time and the file's. Outside input, duplicate resends and every ordinary sweep (change, replay, gap, or a read with nothing new) count as activity; only recovery's own sweeps are exempt, marked in the same write as the observation. A saved plan whose closing disagrees with its request is refused. Start-up no longer finishes an interrupted manual seal: it waits for a fresh confirmed command. Recent or unreadable database evidence for the workspace refuses, and every refusal says what blocks and what the operator does next (`MIND-SETUP.md`, Manual recovery). Remaining limit: a client that resumes after the last snapshot, or a server restarted on an interrupted automatic closing while the wake runs. The operator keeps the client stopped and checks the transcript has ended before any restart.

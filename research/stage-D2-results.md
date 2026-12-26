@@ -84,7 +84,8 @@ It traced the 22 unowned reads to the interrupted conversation and showed that e
 1. **An interrupted wake.** The Wed 23 Dec 21:50 wake made 22 reads between 21:51 and 21:54, then stopped: the model request came back with an error (HTTP 400, "invalid argument") with six tool calls queued, about 273k tokens in, and the conversation ended without a retry. It wrote no log, close line or commit. Before that it had moved him, voted on the Square and written some files. **He noticed:** the next wake, W537, reported "an unlogged session" from its traces and archived its stale drafts. The count is unaffected, but its reads have no closed wake, so D2's self-reinforcement windows W537–W546 are incomplete. Sleep's own code counted them under W537's label.
 2. Replay shows what a recall would have returned, not what he would have done next. "Read later" means any later read of that card in the same wake.
 3. **More context per wake.** Before his first act he now takes in about 236k tokens (B: 110k). His wake card stays at about 9k; the growth is mostly the city's `look` and `changes` and Square threads, and `read_thread` working since a fix. The sleep on/off replay isn't affected; the C/D1/D2 table is context, not a paired test.
-4. Sleep states: eleven, against D1's two. D2 changes cadence and the number of states together, so it can't separate them.
+4. **Withdrawal not yet measured.** Sleep has been off since 22:08 on 25 Dec, after W546. That gap is the withdrawal block (RESEARCH-SPEC §3): measures that moved with sleep should move back. It is read when E's baseline is.
+5. Sleep states: eleven, against D1's two. D2 changes cadence and the number of states together, so it can't separate them.
 
 ## For E
 
