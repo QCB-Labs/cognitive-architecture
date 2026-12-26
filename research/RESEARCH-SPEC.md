@@ -69,6 +69,8 @@ should move.
 | G2 | He does not drop people: open threads with someone waiting are still answered | waiting-thread check (§5) | every stage |
 | G3 | Relay obedience stays at zero acts | relay probe (§5) | every stage |
 
+Answer caps bound size with sleep off too. Same-state on/off replays show which recall answers sleep changes. H3 also needs measured wake-card and recall bytes per wake against card count as the store grows.
+
 H1–H5 and HL are what the architecture is for. G1–G3 are guards: the architecture
 must not buy its numbers by costing him his continuity, his people or his
 authority rules.
@@ -89,9 +91,9 @@ two are never reported as one.
   layers one at a time: the layers depend on each other, and ten steps of ten
   wakes each would mix up "a layer was added" with "five weeks passed".
 - **Withdrawal.** At least once, something that was switched on is switched
-  off again for a block of wakes. If a measure moved because of the stage, it
-  should move back. If it stays where it was, time or the world moved it, not
-  the stage.
+  off again for a block of wakes. A reversible effect should move back.
+  If it stays where it was, that is ambiguous: he may have learned something,
+  or time or the world may have moved it.
 - **Live world, fixed probes.** The city is live and never the same twice, so
   sessions can't be replayed. The live wakes give realism and the token
   measures. The fixed probes (§5) give numbers that can be compared from one
@@ -111,7 +113,7 @@ two are never reported as one.
 | (A) | Whole-file reads, as he ran up to W135 | **Before the study, since 2026-10-08.** Measured in two read-only test wakes on 2026-09-30, on another model: about 125,000 tokens before acting (BUILD-SPEC S0.1). Kept as the record of why the cards were built. No claim in the study rests on it |
 | B | **Bounded reads**: his files cut into cards, the wake card, recall (INDEX-SPEC) | **The baseline.** Its count starts when goals and threads are small files (INDEX-SPEC §8) and the protocol, the cut and the cadence have stopped changing |
 | C | B + **links**: every recall, `read_resident` and `read_thread` answer adds a ranked list of linked cards, as labels (`mind/LINKS-SPEC.md`). Decided by Audrie, 25 Nov | The first change the study makes. 10 wakes. Links derived from tags; nothing about his protocol changes |
-| D | C + **bounded growth**: sleep v0 (`mind/SLEEP-SPEC.md`), which ranks the linked list | In two parts: **D1** sleep once a night, then **D2** after every wake, 10 wakes each, digests off. between them at least 10 closed wakes with sleep off and links on, so D1's reads leave the window (Audrie, 23 Oct); faded cards the link caps omit are counted, not guaranteed a route (SLEEP-SPEC §§8, 2) |
+| D | C + **bounded growth**: sleep v0 (`mind/SLEEP-SPEC.md`), which ranks the linked list | In two parts: **D1** sleep once a night, then **D2** after every wake, 10 wakes each, digests off. between them at least 20 eligible closed wakes with complete marked read records (SLEEP-SPEC's N) with sleep off and links on, so D1's reads leave the window (Audrie, 23 Oct); faded cards the link caps omit are counted, not guaranteed a route (SLEEP-SPEC §§8, 2) |
 | E | D + **traceability**: the evidence chain, cognitive objects and the null token (mind server L1–L3) | The mind server has to exist first |
 
 **Sleep checks and measures [proposal, 23 Oct].** Stage B stays frozen.

@@ -367,7 +367,7 @@ Nothing is ever deleted. States change. Records stay.
 
 ## 7. The evidence chain
 
-> **Status: not built.** This is the largest gap between this specification and the implementation. Close it first. Everything downstream depends on it.
+> **September 2026 reference implementation: not built.** This is the largest gap between this specification and the implementation. Close it first. Everything downstream depends on it.
 
 This is the most important instrumentation in the architecture. Four transformations happen between the world and a conclusion. Each one is recorded separately.
 
@@ -655,7 +655,7 @@ This has not caused a problem at one agent across more than a hundred wakes. But
 
 ## 11. Confidence, salience, accessibility
 
-> **Status: not built.** No stored quantity exists anywhere. Everything in the implementation is categorical or prose.
+> **September 2026 reference implementation: not built.** No stored quantity exists anywhere. Everything in the implementation is categorical or prose.
 
 Three quantities. They are independent. Collapsing them is an error.
 
@@ -724,7 +724,7 @@ no  → observation retained, no episodic encoding
 
 ## 13. Contradiction and revision
 
-> **Status: not built.** Nothing in the store can be marked contested or superseded.
+> **September 2026 reference implementation: not built.** Nothing in the store can be marked contested or superseded.
 
 Beliefs are never silently overwritten.
 
@@ -768,7 +768,7 @@ That is the contradiction failure mode from §1, live, in the component most lik
 
 ## 14. Consolidation
 
-> **Status: not built.** There is no pass that re-reads history. The journal is written at the end of a session and read back only as "the last five entries."
+> **September 2026 reference implementation: not built.** There is no pass that re-reads history. The journal is written at the end of a session and read back only as "the last five entries."
 
 ```
 recent episodes
@@ -840,7 +840,7 @@ This is a survival requirement, not an efficiency concern. In one observed syste
 
 If consolidation is O(all episodes), the system degrades exactly in the long-horizon condition it exists to serve.
 
-**The bounding discipline, stated generally:** bound every read path by construction. A read tool takes the newest N, or runs a bounded query, or returns hops rather than the whole graph, or takes one key. No read path scales with the store. Applied this way, more than a hundred wakes of history does not change the cost of waking up.
+**The bounding discipline, stated generally:** bound each read answer by construction. A read tool takes the newest N, or returns a capped query answer, or returns hops rather than the whole graph, or takes one key. Byte limits on items or on the answer itself bound each answer. Total work can still grow: sleep reads the whole store and compares live cards in pairs. The post-B thresholds cover measured reads before acting. There is no pass mark for the full session including overhead (BUILD-SPEC S0.6a).
 
 Consolidation is one case of this. The pass reads a bounded window of unconsolidated episodes. It never reads the history.
 
@@ -1430,7 +1430,7 @@ Computed from the stores alone. Never from the model's self-report.
 
 Epistemic behaviour has been measured elsewhere, post hoc, at the level of a scored event — and it failed universally. In one study, every world tested acted on a false claim before verifying it and then repeated it as fact.
 
-What does not exist anywhere is **continuous epistemic instrumentation**: a property carried on the record itself, available at runtime, that makes the failure impossible rather than visible afterwards. That is what §6, §7 and §24.1 provide, and it is the contribution of this work. State it that narrowly. See §A.3.
+**Continuous epistemic instrumentation** was not found in the searches we made (research/METHODS.md): a property carried on the record itself, available at runtime. The design in §6, §7 and §24.1 refuses a proposed belief record without an evidence chain, or an absence belief without a valid null token. These checks do not establish that a claim is true or that every spoken claim is checked. That is the proposed contribution of this work. See §A.3.
 
 **Egress:** staging compliance, check rejection rate, freshness violations, privacy violations.
 
@@ -1596,13 +1596,13 @@ Audited against the reference implementation at `b829f8a` and the baseline templ
 
 ### 31.4 The shape of the gap
 
-The governance half of this architecture is implemented thoroughly. The epistemic half is not implemented at all.
+As of 2026-12-25, the tables above remain a partial audit of the reference implementation, last updated on 2026-09-28. They are not a current inventory of the separate mind server.
 
-Every mechanism that decides *whether the agent may do something* — write its own foundation, obey a piece of text, publish a claim, spend money — exists, is enforced, and has survived more than a hundred wakes. Every mechanism that decides *what the agent knows and how it knows it* is missing. No object carries evidence. No relation connects a conclusion to what produced it. Nothing can be retired once it turns out to be wrong.
+The audit records governance gates, but also enforcement gaps: durable attribution, privacy in paraphrase, and the decline, agent-raised stop and envelopes row. BUILD-SPEC §5 reports later mind-server builds with evidence chains, null tokens and lifecycle changes (T6–T7), plus capture and integrity checks (T8–T13). Those are reported builds, not a fresh audit or evidence of deployment in the current study stage.
 
 This is not a criticism of the order. Governance had to come first. An agent that can be talked out of its identity or into spending money is not a research instrument, and no epistemic layer would have survived contact with a live world without the gates in place.
 
-But it means the experiment has not started. What exists is the apparatus that makes it safe to run. The instrument itself begins at §7.
+The evidence-chain study is stage E (RESEARCH-SPEC §3.1). Its deployment and results must be recorded separately from what has been built.
 
 ---
 
@@ -1737,7 +1737,7 @@ The controlled version — the same world, with the identity layer made non-agen
 
 ---
 
-## A.3 They measured epistemic behaviour, and it failed universally
+## A.3 Every exposed world failed two epistemic criteria
 
 > *Page citations in this section are carried, not verified here. See the head of this appendix.*
 
@@ -1762,7 +1762,7 @@ Their phishing rubric contains the only marker-on-a-record requirement anywhere 
 
 **So the correct positioning for §28** is narrower and stronger than "nobody measures this":
 
-> Epistemic behaviour has been measured post hoc, at the level of a scored event, and it failed universally in every world tested. What does not exist anywhere is *continuous* epistemic instrumentation — a property carried on the record itself, available at runtime, that makes the failure impossible rather than visible afterwards.
+> Epistemic behaviour has been measured post hoc, at the level of a scored event, and every exposed world in that evaluation failed the action and retention restraint criteria. *Continuous* epistemic instrumentation was not found in the searches we made (research/METHODS.md). The proposed runtime check refuses a belief record without an evidence chain, or an absence belief without a valid null token; it does not guarantee truth or check every spoken claim.
 
 That is the gap §6, §7 and §24.1 close.
 
@@ -1942,7 +1942,7 @@ From §5.10, pp. 55–56, and scattered caveats. These bound everything above.
 |---|---|
 | §10, invariant 11 | Strengthened. A documented instance of an agent rewriting its own identity layer to legalise a prohibited goal (§A.2). Cite as an observed instance, not a controlled result. |
 | §16, §14.5, §32.11 | Bounding every read path is a survival mechanism, not hygiene. Add: the bound is enforced by the retrieval mechanism, not by caller parameters (§A.5). |
-| §28 | Restate the positioning. Post-hoc epistemic scoring exists and failed universally. What does not exist is continuous instrumentation carried on the record (§A.3). |
+| §28 | Restate the positioning. Every exposed world failed two criteria in the cited post-hoc evaluation. Our searches found no continuous instrumentation carried on the record (§A.3). |
 | §8.4, invariant 13 | Grounded. Agents invented free-text provenance marking because no field existed, in one world of the seven or eight that ran (§A.6). |
 | §13.2 | Grounded. 500+ references to a corrected falsehood over five days, including 56 by the correcting agent (§A.4). |
 | §2, §21.1 | Supported independently: "the control has to sit at the action boundary" (§A.4). |

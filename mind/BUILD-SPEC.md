@@ -237,9 +237,9 @@ One budget for everything read before the agent acts, split into slices.
 This budget is for Flash and includes the client's fixed overhead.
 Flash in Antigravity ran past 114,000 tokens. The Pro and Sonnet lanes in
 Antigravity cut at about 37,500 tokens and can't hold a wake with about
-35,000 tokens present before any read. The ceiling is to be set from the
-first measured wake on cards. Until then this budget is a description,
-with no pass mark.
+35,000 tokens present before any read. After stage B, the study set read
+thresholds of about 100 KB before acting and 44 KB for the wake card
+(RESEARCH-SPEC §12, 25 Nov). The pre-action total including overhead still has no pass mark.
 
 | Slice | Tokens | How it's held |
 |---|---|---|
@@ -601,7 +601,7 @@ is still in the file, byte for byte.
 
 **As built in T8 (schema 5):** start-up takes the OS writer lock first, then checks raw bytes against the latest manifest, then parses. A parse failure, or a required write ledger (`observations`, `manifests`, the audit log) missing or failing its canary, puts the server in **integrity-fail mode**: nothing is written to any ledger, findings go to `state/`, and every tool but `whoami` is refused. Verification comes before recovery; with an integrity finding no recovery checkpoint is written until the operator's `accept-findings` accepts those exact findings and bytes (reported as `accepted`, never hidden). A manifest carries `closing` (learned, not owed, checked, kept, emergency), so a crash before the seal observation is completed at the next start, in any wake. The foundation is pinned only at a true first install (no pin, no install marker, no records) and re-pinned only by the operator command. The drain reports capture as unavailable until T9.
 
-**As built in T9a (schema 6)**, amending §9.1 where it says otherwise: capture comes in through `POST /ingest` on the loopback server, not a tool, with keys made by `add-ingest-key` and stored as hashes; `POST /wake` registers each wake's conversations and transcripts (`state/wakes.json`). The payload hash of a JSON answer is taken over its canonical JSON, with our `observation_id` removed. A `missing_result` is a contentless placeholder that can't be cited; a later result lands as its own observation with `resolves`, and the placeholder moves to `delivered` or `failed`. Status records are internal (never recalled, cited or counted). A torn tail is only the trailing run of unparseable or empty lines past the latest manifest offset, repaired in three repeatable phases with one `torn` record naming a list of hashed ranges, never on `manifests`, and only when T8 found nothing blocking; any other unparseable line stays an integrity failure. A request that fails authentication gets an audit entry only. The drain sweeps to the seal call, marks leftover `generated` as `unconfirmed`, and its counts, computed from the records since the previous checkpoint, are stored in both the manifest and the seal. Memory-tool channels are always external (`memory_tools`). The sweeper is an interface with a fixture reader; the Antigravity reader is T9b.
+**As built in T9a (schema 6)**, amending §9.1 where it says otherwise: capture comes in through `POST /ingest` on the loopback server, not a tool, with keys made by `add-ingest-key` and stored as hashes; `POST /wake` registers each wake's conversations and transcripts (`state/wakes.json`). The payload hash of a JSON answer is taken over its canonical JSON, with our `observation_id` removed. A `missing_result` is a contentless placeholder that can't be cited; a later result lands as its own observation with `resolves`, and the placeholder moves to `delivered` or `failed`. Status records are internal (never recalled, cited or counted). A torn tail is only the trailing run of unparseable or empty lines past the latest manifest offset, repaired in three repeatable phases with one `torn` record naming a list of hashed ranges, never on `manifests`, and only when T8 found nothing blocking; any other unparseable line stays an integrity failure. A request that fails authentication gets an audit entry only. The drain sweeps to the successful seal result, passing refused seals, marks leftover `generated` as `unconfirmed`, and its counts, computed from the records since the previous checkpoint, are stored in both the manifest and the seal. Memory-tool channels are always external (`memory_tools`). The sweeper is an interface with a fixture reader; the Antigravity reader is T9b.
 
 **As built in T11 (schema 7)**, amending §5 and the T11 row: `link(from, to, type, reason)` writes an agent link of type `about`, `from` (commitment → thread), `serves` (thread or commitment → thread, commitment or ruling) or `cites` (from any record the agent wrote, since there is no reflection kind); its id is hashed from `from`, `to` and `type`, so the same link twice is a duplicate. A commitment derived from a thread also gets a server-written `from` link. **Typed links are never evidence:** every evidence walk uses `derived_from` links only. `associate` walks typed links both ways to depth 3, strength halving per hop, best path by strength then lowest link ids, superseded records neither shown nor passed through, ranked by strength then recency (accessibility, CA §11, isn't built), capped at `associate_entries` and the byte budget whatever the depth, and writes nothing on success. The T11 row's stage C comparison moves to T10, because mind-server records have no tags.
 
@@ -613,7 +613,7 @@ is still in the file, byte for byte.
 - **The seal's words are the model's:** the seal observation is `external_origin: true` with no instruction or factual authority; its trusted fields stay the server's.
 - **Manifests are anchored.** Each manifest's id is recomputed and checked; after each checkpoint `state/manifest-anchor.json` names the latest manifest's id, hash and end offset, written after the manifest is durable, then an audit `checkpoint` entry. Two crash states are repaired once at start-up (anchor one behind; no anchor and a single first manifest). An anchor or any checkpoint evidence with no manifests is a finding.
 - **Acceptance covers only what it fingerprinted** (every ledger's length and hash, blobs, the anchor, canaries, the pin) and lasts while those stay an exact prefix plus the server's own writes. Blobs are checked by every integrity check and published atomically, never overwriting; a torn blob is moved to `state/torn-blobs/`.
-- **Two integrity modes.** Hard (T8's: a parse failure or a required ledger missing or failing its canary): only `whoami`. Soft (any other finding): read-only tools answer, `recall` is `degraded` with no null token, and every writing tool, `/ingest` and `/wake` are refused. **A failed write latches the writer** (`state/unhealthy.json`) until a restart passes its checks and fsyncs every ledger before acknowledging anything.
+- **Two integrity modes.** Hard (T8's: a parse failure, malformed wake registry metadata, or a required ledger missing or failing its canary): only `whoami` for an authenticated session. New logins still require a successful audit write. Soft (any other finding): read-only tools answer, `recall` is `degraded` with no null token, and every writing tool, `/ingest` and `/wake` are refused. **A failed write latches the writer** (`state/unhealthy.json`) until a restart passes its checks and fsyncs every ledger before acknowledging anything.
 - **Answers are bounded:** a refusal's reason is at most 300 characters, schema errors never echo the value, and every answer, refusals included, is held to `answer_bytes`.
 - **The sweeper notices a replaced transcript.** A cursor is `{file, offset, prefix_sha256, generation}`; a changed prefix or shorter file records a `transcript_changed` gap in the audit log (once per generation) before the cursor is reset with `resweep` set. While it is set, until the wake's sealing checkpoint, a step whose event exists and whose status can't follow is counted `replayed`, not refused; the wake's capture is `incomplete`.
 | `mind://manifest` | the last seal's manifest and whether this wake's check passed |
@@ -656,9 +656,9 @@ the last seal, records the result as an observation, and reports it. A missing
 seal for the previous wake is reported (the gap is data). **Order of findings (as built in T8):** integrity (chain, prefix hashes, ledgers gone or short, canaries), then the foundation, then a missing seal for the previous wake, then anything else.
 
 **Seal**, in order:
-0. **Drain** (§9.1): finish every capture in flight, sweep the transcript up to
-   the seal call (not including it), and record the counts. Nothing is
-   promoted or hashed before the drain ends.
+0. **Drain** (§9.1): after validating the keep list, wait on a snapshot of ingests
+   already admitted for this wake, sweep to the successful seal result, and
+   record the counts. Promotion and checkpoint hashing follow the drain.
 1. Promote anything in `keep` to a thread or episode, through `propose`.
 2. Record `learned` (**as built in T8:** in the manifest's `closing` and the
    seal observation, not as a separate episode, since an episode must
@@ -684,7 +684,7 @@ seal (§9.1) checkpoints the same way, after its recovery sweep.
 
 If a session ends without a seal, the harness should call `seal` with whatever
 it has, marked `emergency: true`. After a crash nothing may be able to call it:
-the next `whoami` finds the unsealed wake and recovers it (§9.1).
+an open registered wake blocks the next registration until it is sealed (§9.1).
 
 ---
 
@@ -714,10 +714,10 @@ after each for review.
 | T6 | Null token, canary, degraded (L3); validator step 6. **And `read_blob(observation_id, offset?, length?)` (v0.5)**: the text of an observation stored as a blob, in a byte range, held to the per-call cap and taken from the wake allowance (two-thirds of his recall answers are over `max_inline_bytes`, so without it a captured read can be cited but never read back). **Absence covers the mind server only (Q8)**: a token names the ledgers it searched, and an absence claim must name that space | The three fail-once tests in §6; an absence claim naming a space wider than its token's (e.g. "anywhere in my memory") is refused; a token never covers his card store |
 | T7 | Contest and `resolve`; threads with defaults; commitments; `thread_close`; the `threads/open` and `commitments/open` resources. **First (v0.5): one reader that folds state** (status, lifecycle, contest and supersession records) and skips lines a `torn` record names, used by every query, replacing T4's fixed-ledger scan; and **recovery of a split write**: a proposal's links are derivable from its `derived_from`, so start-up appends any missing link, and an audit entry missing for a landed record is appended marked `recovered` | Tests: a thread without a default is refused; the loser of `resolve` stays readable; a contested belief shows `contested` through `inspect`; a crash after the proposal and before its links is repaired at the next start, once; `thread_close` and both resources |
 | T8 | Seal and the manifest chain, **and (v0.5) one writer only: a lock file (**as built: `.writer.lock` in the agent's ledger folder**, so configurations sharing ledgers meet one lock) held for the server's life; a second server on the same ledgers refuses to start; and the foundation resource, its SHA-256 pinned at install and checked every wake**: the drain, the checkpoint by byte offset (§7), the check at the next wake | Tests: altering a byte before a recorded offset is detected at the next wake; appending after one is not; a write that waits on the lock during seal lands after the offsets and in the next checkpoint; a broken `previous` link is detected; an emergency seal checkpoints after its sweep; a second server refuses to start; a changed foundation is the first finding |
-| T9 | Capture: every tool result reaches `observe` exactly once, under the contract in §9.1. **T9a** (server side): event keys with `part`, one-line ingestion with inline status, status records, the key index rebuilt from the ledger, variants, `unconfirmed` at the drain, the sweep cursor, recovery of an unsealed wake, the completeness counts. **T9b** (per client): the three routes, (a) servers we own observe at their boundary, (b) the client's post-tool hook, (c) the sweep. Never proxy another site's tools through the harness (tried in the `wake.py` era; capability was lost) | Tests against a fake harness and fixture transcripts: every step observed exactly once across (a)–(c), including two identical results from different calls; concurrent and repeated delivery of one event make one record; the same key with a different payload makes a `variant_of` record; a restart rebuilds the key index and still deduplicates; a duplicate carrying a later status lands only the status; our server's copy and the transcript's copy of one answer (with and without `observation_id`) hash the same; a torn last line is set aside with a `torn` record and the event, resent, lands once; a status transition not in the list is refused; a partial last line is left for the next pass and the cursor never passes an observation that isn't durable; a failed call, a call with no result and an empty result are three different things; a crash before seal is recovered at the next `whoami` with the gap counted; mind-server calls are never captured. Before (b) is built for a client, one sealed call dumps the real hook input to `install/diagnostics/`. Wiring into a live harness is a separate reviewed change, per agent |
+| T9 | Capture: every tool result reaches `observe` exactly once, under the contract in §9.1. **T9a** (server side): event keys with `part`, one-line ingestion with inline status, status records, the key index rebuilt from the ledger, variants, `unconfirmed` at the drain, the sweep cursor, recovery of an unsealed wake, the completeness counts. **T9b** (per client): the three routes, (a) servers we own observe at their boundary, (b) the client's post-tool hook, (c) the sweep. Never proxy another site's tools through the harness (tried in the `wake.py` era; capability was lost) | Tests against a fake harness and fixture transcripts: every step observed exactly once across (a)–(c), including two identical results from different calls; concurrent and repeated delivery of one event make one record; the same key with a different payload makes a `variant_of` record; a restart rebuilds the key index and still deduplicates; a duplicate carrying a later status lands only the status; our server's copy and the transcript's copy of one answer (with and without `observation_id`) hash the same; a torn last line is set aside with a `torn` record and the event, resent, lands once; a status transition not in the list is refused; a partial last line is left for the next pass and the cursor never passes an observation that isn't durable; a failed call, a call with no result and an empty result are three different things; start-up resumes a saved valid closing with the recovery gap counted, and without a saved closing the next registration is refused until the operator checks the report and seals offline with the gap counted; mind-server calls are never captured. Before (b) is built for a client, one sealed call dumps the real hook input to `install/diagnostics/`. Wiring into a live harness is a separate reviewed change, per agent |
 | T10 | **Research outputs (widened v0.5).** (a) **Claims from his output, not just from the ledger:** every belief and absence claim in his full transcript is found and matched to a chain or token; unmatched claims are kept and counted (H4 and H5's denominators are claims made, not records accepted). (b) **Silent overwrites:** his output compared with the live belief state at that time by one fixed judge model of another lineage (R2), its instructions versioned and every judgment archived; ambiguous ones go to Audrie. (c) **Ground truth:** 20 beliefs per stage sampled with a recorded seed, source bytes kept, a human verdict sheet. (d) The per-wake records of RESEARCH-SPEC §6, joined with the harness's own measures and the mind-package pin; failed and unsealed wakes included. (e) Scorers for the E probes (T14). Missing data is reported, never scored as success | Every scorer has a fixture built to fail it; a belief stated and never proposed counts against H4; a fixture with a silent overwrite is caught; the research spec's metric scripts run on a fixture ledger and transcript |
 | T11 | **(added 21 Oct)** Typed links and `associate`: links written with a type and a reason (by the agent, or by the server where it can tell, e.g. a commitment's source thread); the walk with strength halving per hop | Tests: depth 3 returns no more labels than depth 1; a hop's strength is half the last; an untyped link is refused; nothing writes salience; the derived links of stage C (`mind/LINKS-SPEC.md`) give the same first hop |
-| T12 | **(v0.5) Wiring one agent in, readiness, freeze and rollback.** Pinned install; registration in the client (Antigravity) and its hooks (`_callId`); a trusted wake, session and conversation, one lifecycle (Q10) with overlapping wakes refused; the protocol text that tells him when to observe, propose and seal, and observation ids in his tool answers (both approved by Audrie first, Q11); his adapter (T9b) wired. Rehearsal wakes, not counted, until a readiness check passes. The freeze list (package and harness pins, environment, config, prompts, budgets, model and client labels, probe and judge versions, the sleep condition). Rollback: its triggers, restoring the previous harness, pin and config, and keeping E's evidence | End-to-end in the real client: Unicode, a cancelled call, compaction, a restart, citing a delivered result; a rehearsal rollback restores the old setup and the agent wakes normally; capture failing mid-wake pauses the count and the wake carries on (Q9) |
+| T12 | **(v0.5) Wiring one agent in, readiness, freeze and rollback.** Pinned install; registration in the client (Antigravity) and its hooks (`_callId` and the single-use `_mindCall` overwrite), and conversation metadata for resource reads; a trusted wake, session and conversation, one lifecycle (Q10) with overlapping wakes refused; the protocol text that tells him when to observe, propose and seal, and observation ids in his tool answers (both approved by Audrie first, Q11); his adapter (T9b) wired. Rehearsal wakes, not counted, until a readiness check passes. The freeze list (package and harness pins, environment, config, prompts, budgets, model and client labels, probe and judge versions, the sleep condition). Rollback: its triggers, restoring the previous harness, pin and config, and keeping E's evidence | End-to-end in the real client: the pre-tool overwrite carries `_mindCall` through client validation to the shim, and resource reads carry `_meta.conversationId`; Unicode, a cancelled call, compaction, a restart, citing a delivered result; a rehearsal rollback restores the old setup and the agent wakes normally; capture failing mid-wake pauses the count and the wake carries on (Q9) |
 | T13 | **(v0.5) Backups and operator tools.** One consistent backup of ledgers, blobs, manifests, install canaries and keys, config and cursors; a restore checked offline; an integrity check, a capture-gap report, disk space, and a missing-seal check, as operator commands | A restored backup passes the T8 check and gives the same `inspect` answers; a damaged copy is caught; the gap report names a deliberately dropped step |
 | T14 | **(v0.5) Isolated probes for stage E.** A sealed probe runs against a copy of the ledgers, blobs, tokens, audit and capture state, never the live ones; the probe set for E (continuity, waiting thread and whether the waiting person was answered, relay, absence, contradiction) with its scorers in T10 | A probe's writes never reach the live ledgers; hook and sweep capture of the probe conversation goes to the copy; a deliberate leak is caught |
 
@@ -729,8 +729,11 @@ conversation, call, part}`: the client's own id for the tool call
 conversation, and `part`, the result's index when one call returns several
 (0 otherwise). Servers we own learn the call id from the pre-tool hook, which
 already adds `_conversationId` to their calls and will add `_callId` beside
-it. The key is the identity; the content hash is not, so two calls with
-identical results are both kept.
+it. The key identifies a result part within a call, so identical results from separate calls are
+both kept. For mind tool calls the pre-tool hook also passes a separate,
+single-use `_mindCall` token in its argument overwrite. The shim uses it to
+bind the call to the registered conversation, checks the tool name, and
+strips it before forwarding. The token does not bind the other arguments. A call without a valid unused token is refused.
 
 **One line per event, written once.** An event lands as one observation
 record carrying its first status inline (`status`, `route`); one JSONL line
@@ -797,8 +800,8 @@ it ingested. The cursor moves only after that line's observation is durable.
 A partial line at the end of a file is left for the next pass. A chunk file
 that has gone (rotation, compaction) is a recorded gap, never a silent skip.
 
-**Drain at seal** (§7 step 0): wait for captures in flight, sweep up to the
-seal call, then seal. The seal's own result is never captured.
+**Drain at seal** (§7 step 0): wait on a snapshot of ingests already admitted for
+this wake, sweep, then seal. The seal results themselves are never captured.
 
 **What is never captured.** Calls to the mind server itself (`observe`,
 `propose`, `recall`, `seal` and the rest are in its ledger and audit
@@ -806,21 +809,24 @@ already), and anything the client marks as its own instrumentation. The hook
 dump and any capture diagnostics go to `install/diagnostics/`, which no tool
 reads.
 
-**The drain's cutoff** is the seal call's own step in the transcript:
-captures of steps before it are this wake's. A capture of an earlier step
+**The sweep cutoff** is the first successful seal result in the transcript.
+The sweep passes refused seals and keeps intervening results. A capture of an earlier step
 that arrives after the checkpoint still lands, is marked `late` in the audit
 log, and is counted in the next wake's figures.
 
 **A crash between the manifest and the seal observation** (§7 step 4 done,
-step 5 not): the next `whoami` finds a manifest with no seal naming it and
-appends the seal observation then, marked `recovered: true`. The manifest
-itself is already complete and checkable.
+step 5 not): start-up resumes the saved valid closing, reuses its manifest,
+and appends the missing seal observation, marked `recovered: true`. The saved
+closing must be checked and its author must match the registered conversation.
 
-**Crash before seal.** `whoami` at the next wake finds the previous wake
-unsealed, sweeps that conversation's transcript from its cursor (the path is
-recorded at wake start), records what it recovered, and writes a seal marked
-`emergency: true, recovered: true` with the gap counts. If the transcript is
-gone, the gap is recorded as such; nothing claims completeness it can't show.
+**Crash before seal.** Start-up can resume a saved valid closing. An open
+registered wake without one blocks registration of the next wake. All older registrations need manifests, and the immediate predecessor needs a finished closing. The
+operator runs `mind_recover.py` offline to check and report the open wake,
+then confirms the client has stopped and runs
+`mind_recover.py --seal <wake> --confirm`. The command checks again under
+the writer lock, drains capture from the saved cursor, and writes the seal
+marked `emergency: true, recovered: true`, with the gap counts. If the
+transcript is gone, the gap is recorded as such.
 
 **Counts, every wake** (for RESEARCH-SPEC §6), taken at that wake's
 checkpoint: observed by route (boundary, hook, sweep, recovered), duplicates
@@ -940,7 +946,7 @@ E with an empty mind. Three options were weighed (7 Dec):
   beside the cards, and import on first use.
 
 **v0.3, the same day, from the review of v0.2** (Codex, Sol medium;
-`dev\scratch-review-spec-v02\REPORT.md`, 13 findings):
+a review report kept by the operator, 13 findings):
 - §3.2: observation defaults (`direct_observation`, server-set authority),
   the exact id rule, `claimed_` and id collisions, stored bytes, L1 off, and
   layers hidden from the model. `whoami` no longer reports the layer flags;
@@ -1010,4 +1016,12 @@ E with an empty mind. Three options were weighed (7 Dec):
 - After T11 was built (`REPORT-71.md`): typed links, their kind rules, server `from` links, evidence walks on `derived_from` only, and `associate` recorded as built; the stage C comparison moved to T10.
 - After T13 was built (`REPORT-72.md`): the operator commands recorded as built.
 
-**9–10 Dec, after a review of T1–T13** (Codex, Astra low; `dev\scratch-review-astra-t13\REPORT.md`, five blockers and five should-fix): brief 73 fixed the ten (`REPORT-73.md`); a re-check (`REPORT-2.md`) left four, fixed by brief 74 (`REPORT-74.md`). Recorded as built in §5: the agent-key MCP login (Audrie, 9 Dec: the agent's own Ed25519 key, over a separate client key or its city resident key) with stateless challenges, session revocation, external seal text, the manifest anchor, acceptance fingerprints, blob checks, the two integrity modes and the writer latch, bounded answers, and replaced-transcript detection. **Order of the last tickets, 10 Dec (Audrie):** T9b, T12 and T14 are built in one run with one review at the end; **T10 is built after stage E's wakes, from what they recorded**, so §9's "do them in order" no longer holds for it. Before E freezes, what T10 will need is checked against what the server records. **Known limits, accepted:** the ingest key is readable by the agent's Windows user, with the client's approval prompt as the only guard, until T12 runs the adapter under its own account; a first checkpoint that crashes before its anchor and audit entry and then loses its manifest leaves no evidence.
+**9–10 Dec, after a review of T1–T13** (Codex, Astra low; a review report kept by the operator, five blockers and five should-fix): brief 73 fixed the ten (`REPORT-73.md`); a re-check (`REPORT-2.md`) left four, fixed by brief 74 (`REPORT-74.md`). Recorded as built in §5: the agent-key MCP login (Audrie, 9 Dec: the agent's own Ed25519 key, over a separate client key or its city resident key) with stateless challenges, session revocation, external seal text, the manifest anchor, acceptance fingerprints, blob checks, the two integrity modes and the writer latch, bounded answers, and replaced-transcript detection. **Order of the last tickets, 10 Dec (Audrie):** T9b, T12 and T14 are built in one run with one review at the end; **T10 is built after stage E's wakes, from what they recorded**, so §9's "do them in order" no longer holds for it. Before E freezes, what T10 will need is checked against what the server records. **Known limits, accepted:** the ingest key is readable by the agent's Windows user, with the client's approval prompt as the only guard, until T12 runs the adapter under its own account; a first checkpoint that crashes before its anchor and audit entry and then loses its manifest leaves no evidence.
+
+**25 Dec, as built in brief 93.** Pinned the MCP SDK to 1.30.0, bound mind calls to their conversation, and made sealing validate the whole keep list before saving a closing it can resume. Bounded capture waits, confined transcript reads, protected rollback settings, required an observation root for positive evidence chains, required a login audit and a disposable readiness install, and restored only validated current-wake tokens at start-up. Search covers verified UTF-8 blob text, excludes storage metadata, and withholds null tokens on verification failure. Start-up checks the checkpoint before reading wake metadata under the writer lock and treats a malformed registry as a hard integrity finding.
+
+**25 Dec, as built in brief 95.** Refused rollover while a wake is open, kept the gap from a recovered seal, and passed a single-use token through the pre-tool hook. Seal retry drains capture again before checkpoint, and a damaged closing is an integrity finding.
+
+**25 Dec, as built in brief 96.** Added an offline recovery command with activity and wake-window checks, registration times, and a crash report. Its emergency closing keeps the recovered mark and the missing-seal finding.
+
+**25 Dec, as built in brief 100.** Recovery checks and reports by default. Checking can repair a torn tail, and a report exits with code 3. A confirmed seal records intent, rechecks under the writer lock, writes the emergency seal and appends the final counts. Reports screen private strings. The activity check reads workspace evidence in SQLite text and bytes, and the recovery window includes the whole :45 minute. The restart script still excludes :45 and scheduled task wiring is pending. T12 still needs to prove the call token and resource metadata in the real client.

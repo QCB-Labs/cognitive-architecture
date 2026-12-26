@@ -154,6 +154,7 @@ holds N eligible closed wakes with complete marked read records. The
 Each rule is plain code, deterministic, and logged line by line. Rules run
 in the order below; where two rules set a card's weight, the **lower**
 value stands, and the night file names both.
+Weight is about finding a card, not how true or important it is.
 
 ### 5.1 Unread logs fade (the main rule)
 
@@ -212,9 +213,11 @@ no model, no subscription, no permission prompt. Seconds per run.
 Which is live is `cadence` in `config/sleep.json`.
 
 **Not during a wake.** Sleep takes the harness's cross-process stop lock,
-the same one `write_mission_log` takes, for its whole run. It also exits,
-changing nothing, if `STOP.md` stands, or if the read log's newest event is
-a `wake` read less than 45 minutes old with no `closed` line for its wake.
+the same one `write_mission_log` takes, for its whole run. It exits
+without changes if `STOP.md` stands. The read-log guard also stops it if
+the newest event is a `wake` read less than 45 minutes old with no `closed`
+line for its wake, unless HEAD's commit time is newer than the wake read.
+A newer commit clears only this guard and does not establish closure.
 That check can't see a wake that hasn't read anything yet, so the schedule
 keeps sleep out of the wake window as well; the report says which guard,
 if any, stopped a run.
