@@ -1,8 +1,9 @@
 Copyright Quality Control Bureau (https://github.com/qualitycontrolbureau)
 
-Everything in the research/ folder is licensed under Creative Commons
+Everything in the research/ folder except research/tools/ is licensed under Creative Commons
 Attribution-NonCommercial 4.0 International (CC BY-NC 4.0),
-https://creativecommons.org/licenses/by-nc/4.0/. The full text follows.
+https://creativecommons.org/licenses/by-nc/4.0/. Code in research/tools/ is
+licensed AGPL-3.0: see LICENSE at the repository root. The full text follows.
 
 =======================================================================
 

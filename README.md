@@ -24,11 +24,13 @@ new model before stage C, and C is compared against both. Next are stage C
 
 ## Licence
 
-- `mind/`: [PolyForm Noncommercial 1.0.0](LICENSE).
-- `spec/` and `research/`: [CC BY-NC 4.0](spec/LICENSE) (and `research/LICENSE`).
+- Code (`research/tools/`, `hooks/`, and any code in `mind/`): [AGPL-3.0](LICENSE).
+- Text (`spec/`, `mind/`, `research/`): [CC BY-NC 4.0](spec/LICENSE) (also `mind/LICENSE`, `research/LICENSE`).
 
-Free for research, study, hobby and other non-commercial use. Commercial use
-needs permission. Contributions: see [CONTRIBUTING.md](CONTRIBUTING.md).
+The text is free for research, study, hobby and other non-commercial use;
+commercial use of the text needs permission. **Wayfarer's house** (waypostmaster)
+may reuse text from this repository in its AGPL-licensed work, with credit.
+Contributions: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Hooks
 
